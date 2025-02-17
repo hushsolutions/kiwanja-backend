@@ -1,8 +1,8 @@
 """Initial migration
 
-Revision ID: e8b176931090
+Revision ID: c403173e4eb4
 Revises: 
-Create Date: 2025-02-07 17:36:29.381845
+Create Date: 2025-02-17 06:59:40.372338
 
 """
 from typing import Sequence, Union
@@ -12,7 +12,7 @@ import sqlalchemy as sa
 
 
 # revision identifiers, used by Alembic.
-revision: str = 'e8b176931090'
+revision: str = 'c403173e4eb4'
 down_revision: Union[str, None] = None
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
@@ -35,6 +35,22 @@ def upgrade() -> None:
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.PrimaryKeyConstraint('id')
     )
+    op.create_table('users',
+    sa.Column('email', sa.String(), nullable=False),
+    sa.Column('password_hash', sa.String(), nullable=False),
+    sa.Column('full_name', sa.String(), nullable=True),
+    sa.Column('role', sa.String(), nullable=False),
+    sa.Column('department', sa.String(length=100), nullable=True),
+    sa.Column('contact_info', sa.String(length=255), nullable=True),
+    sa.Column('last_login', sa.DateTime(), nullable=True),
+    sa.Column('deleted_at', sa.DateTime(), nullable=True),
+    sa.Column('id', sa.UUID(), nullable=False),
+    sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
+    sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
+    sa.PrimaryKeyConstraint('id')
+    )
+    op.create_index('ix_users_created_at', 'users', ['created_at'], unique=False)
+    op.create_index(op.f('ix_users_email'), 'users', ['email'], unique=True)
     op.create_table('geofences',
     sa.Column('project_id', sa.UUID(), nullable=False),
     sa.Column('name', sa.String(), nullable=False),
@@ -122,5 +138,8 @@ def downgrade() -> None:
     op.drop_table('tasks')
     op.drop_table('project_members')
     op.drop_table('geofences')
+    op.drop_index(op.f('ix_users_email'), table_name='users')
+    op.drop_index('ix_users_created_at', table_name='users')
+    op.drop_table('users')
     op.drop_table('projects')
     # ### end Alembic commands ###

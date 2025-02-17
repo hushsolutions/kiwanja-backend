@@ -1,49 +1,72 @@
+# app/services/auth.py
 from datetime import datetime, timedelta
 from jose import JWTError, jwt
 from sqlalchemy.orm import Session
 from fastapi import HTTPException, Depends
-from app.schemas.users import UserLogin, TokenData
-from app.models import User
-from app.kiwanja import verify_password
-from app.db import get_db
 from fastapi.security import OAuth2PasswordBearer
+from app.schemas.users import UserLogin, TokenData
+from app.models.user import User
+from app.utils.auth import verify_password
+from app.db import get_db
+from typing import Optional
+import os
+from dotenv import load_dotenv
 
-# Secret key for JWT encoding & decoding
-SECRET_KEY = "your_secret_key"  # Ideally, store this in environment variables
+load_dotenv()
+
+# Get secret key from environment variables
+SECRET_KEY = os.getenv("SECRET_KEY", "your_secret_key")
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 60
 
-# OAuth2PasswordBearer allows FastAPI to extract the token from the request headers
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="token")
 
-def authenticate_user(db: Session, email: str, password: str):
+
+def authenticate_user(db: Session, email: str, password: str) -> Optional[User]:
     user = db.query(User).filter(User.email == email).first()
     if not user or not verify_password(password, user.password_hash):
         return None
     return user
 
-def create_access_token(data: dict, expires_delta: timedelta = timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)):
+
+def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -> str:
     to_encode = data.copy()
-    expire = datetime.utcnow() + expires_delta
-    to_encode.update({"exp": expire, "sub": data["sub"]})  # 'sub' represents user ID
-    return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
+    if expires_delta:
+        expire = datetime.utcnow() + expires_delta
+    else:
+        expire = datetime.utcnow() + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
+    to_encode.update({"exp": expire})
+    encoded_jwt = jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
+    return encoded_jwt
 
-def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)):
+
+async def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)) -> User:
+    credentials_exception = HTTPException(
+        status_code=401,
+        detail="Could not validate credentials",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
     try:
-        # Decode the token
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
-        user_id: int = payload.get("sub")  # 'sub' is the user ID
+        user_id: str = payload.get("sub")
         if user_id is None:
-            raise HTTPException(status_code=401, detail="Invalid token: Missing user ID")
-        
-        # Fetch user from DB
-        user = db.query(User).filter(User.id == user_id).first()
-        if user is None:
-            raise HTTPException(status_code=401, detail="User not found")
-        return user
-    
+            raise credentials_exception
+        token_data = TokenData(user_id=user_id)
     except JWTError:
-        raise HTTPException(status_code=401, detail="Invalid token")
+        raise credentials_exception
 
-    except Exception as e:
-        raise HTTPException(status_code=401, detail=f"Token verification failed: {str(e)}")
+    user = db.query(User).filter(User.id == token_data.user_id).first()
+    if user is None:
+        raise credentials_exception
+
+    # Update last login time
+    user.last_login = datetime.utcnow()
+    db.commit()
+
+    return user
+
+
+def get_current_active_user(current_user: User = Depends(get_current_user)) -> User:
+    if current_user.deleted_at is not None:
+        raise HTTPException(status_code=400, detail="Inactive user")
+    return current_user

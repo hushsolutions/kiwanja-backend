@@ -1,4 +1,5 @@
 import os
+from app.models.user import User
 from app.models.project import Project, ProjectMember, Task, TaskAssignment, TaskComment, Geofence, LocationPoint
 from app.models.base import Base
 from logging.config import fileConfig

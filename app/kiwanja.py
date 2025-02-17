@@ -6,8 +6,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.routers.project import projects
-from app.routers import tasks
-from app.routers import geofences
+from app.routers import tasks, geofences, users, auth
 
 app = FastAPI(
     title="Kiwanja API",
@@ -24,6 +23,8 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+app.include_router(auth.router)
+app.include_router(users.router)
 app.include_router(
     projects.router, prefix="/api/v1/projects", tags=["projects"])
 app.include_router(tasks.router, prefix="/api/v1/tasks", tags=["tasks"])

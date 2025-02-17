@@ -14,8 +14,10 @@ POSTGRES_DB = os.getenv("POSTGRES_DB")
 
 DATABASE_URL = os.getenv(
     "DATABASE_URL",
-    f"postgresql://{POSTGRES_USER}:{POSTGRES_PASSWORD}@{
-        POSTGRES_SERVER}:{POSTGRES_PORT}/{POSTGRES_DB}"
+    f"postgresql://{POSTGRES_USER}@{POSTGRES_SERVER}:{POSTGRES_PORT}/{POSTGRES_DB}"
+) if not POSTGRES_PASSWORD else os.getenv(
+    "DATABASE_URL",
+    f"postgresql://{POSTGRES_USER}:{POSTGRES_PASSWORD}@{POSTGRES_SERVER}:{POSTGRES_PORT}/{POSTGRES_DB}"
 )
 
 engine = create_engine(
