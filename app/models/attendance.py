@@ -1,8 +1,8 @@
-from sqlalchemy import Column, DateTime, String, Boolean, Float, Enum as SQLEnum
+from sqlalchemy import Column, DateTime, String, Float, ForeignKey, Enum as SQLEnum
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import relationship
 import enum
-from app.models.base import BaseModel
+from .base import BaseModel
 
 
 class AttendanceStatus(str, enum.Enum):
@@ -15,10 +15,16 @@ class AttendanceStatus(str, enum.Enum):
 class Attendance(BaseModel):
     __tablename__ = "attendance"
 
-    user_id = Column(UUID(as_uuid=True), nullable=False)
+    user_id = Column(UUID(as_uuid=True), ForeignKey(
+        "users.id"), nullable=False)
     check_in_time = Column(DateTime, nullable=False)
-    check_out_time = Column(DateTime, nullable=True)
+    check_out_time = Column(DateTime)
     status = Column(SQLEnum(AttendanceStatus), nullable=False)
-    location_point_id = Column(UUID(as_uuid=True), nullable=True)
-    total_hours = Column(Float, nullable=True)
-    notes = Column(String, nullable=True)
+    location_point_id = Column(
+        UUID(as_uuid=True), ForeignKey("location_points.id"))
+    total_hours = Column(Float)
+    notes = Column(String)
+
+    # Relationships
+    user = relationship("User", back_populates="attendances")
+    location_point = relationship("LocationPoint")
