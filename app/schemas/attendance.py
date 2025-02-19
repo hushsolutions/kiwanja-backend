@@ -1,7 +1,16 @@
-from pydantic import BaseModel, UUID4
-from datetime import datetime
+from pydantic import BaseModel, UUID4, Field
 from typing import Optional
-from app.models.attendance import AttendanceStatus
+from datetime import datetime
+from enum import Enum
+from .base import BaseSchema
+from .location import LocationPointResponse
+
+
+class AttendanceStatus(str, Enum):
+    ON_TIME = "on_time"
+    LATE = "late"
+    EARLY_LEAVE = "early_leave"
+    ABSENT = "absent"
 
 
 class AttendanceBase(BaseModel):
@@ -18,21 +27,18 @@ class AttendanceCreate(AttendanceBase):
 
 class AttendanceUpdate(BaseModel):
     check_out_time: datetime
-    total_hours: float
+    total_hours: float = Field(..., ge=0)
+    status: Optional[AttendanceStatus] = None
 
 
-class AttendanceResponse(AttendanceBase):
-    id: UUID4
+class AttendanceResponse(AttendanceBase, BaseSchema):
     check_out_time: Optional[datetime] = None
     total_hours: Optional[float] = None
-    created_at: datetime
-    updated_at: datetime
-
-    class Config:
-        from_attributes = True
+    location_point: Optional[LocationPointResponse] = None
 
 
-class AttendanceStatus(BaseModel):
+class AttendanceStatusCheck(BaseModel):
     is_clocked_in: bool
-    clock_in_time: Optional[datetime] = None
-    last_location: Optional[dict] = None
+    current_status: Optional[AttendanceStatus] = None
+    last_check_in: Optional[datetime] = None
+    last_location: Optional[LocationPointResponse] = None

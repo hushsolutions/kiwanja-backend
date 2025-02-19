@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
-from app.schemas.users import UserCreate, UserResponse, UserUpdate
+from app.schemas.user import UserCreate, UserResponse, UserUpdate
 from app.services.users import create_user, get_user_by_id, get_user_by_email, update_user, delete_user
 from app.services.auth import get_current_user
 from app.models.user import User

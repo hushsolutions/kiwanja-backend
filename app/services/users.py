@@ -1,6 +1,6 @@
 from sqlalchemy.orm import Session
 from app.models.user import User
-from app.schemas.users import UserCreate, UserUpdate
+from app.schemas.user import UserCreate, UserUpdate
 from app.utils.auth import get_password_hash
 from uuid import UUID
 from datetime import datetime

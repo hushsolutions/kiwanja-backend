@@ -4,7 +4,7 @@ from jose import JWTError, jwt
 from sqlalchemy.orm import Session
 from fastapi import HTTPException, Depends
 from fastapi.security import OAuth2PasswordBearer
-from app.schemas.users import UserLogin, TokenData
+from app.schemas.user import UserLogin, TokenData
 from app.models.user import User
 from app.utils.auth import verify_password
 from app.db import get_db

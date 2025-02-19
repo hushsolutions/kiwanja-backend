@@ -1,8 +1,9 @@
-from pydantic import BaseModel, UUID4, Field
-from datetime import date, datetime
+from pydantic import BaseModel, Field, UUID4
 from typing import Optional, List
-from app.schemas.project import PriorityLevel
+from datetime import date, datetime
 from enum import Enum
+from .project import PriorityLevel
+from .base import BaseSchema
 
 
 class TaskStatus(str, Enum):
@@ -15,7 +16,8 @@ class TaskStatus(str, Enum):
 class TaskBase(BaseModel):
     title: str = Field(..., min_length=1)
     description: Optional[str] = None
-    priority: PriorityLevel
+    status: TaskStatus = TaskStatus.PENDING
+    priority: PriorityLevel = PriorityLevel.MEDIUM
     due_date: date
     location: Optional[str] = None
     latitude: Optional[float] = None
@@ -24,34 +26,52 @@ class TaskBase(BaseModel):
 
 class TaskCreate(TaskBase):
     project_id: UUID4
+    assigned_users: Optional[List[UUID4]] = None
 
 
-class TaskUpdate(TaskBase):
+class TaskUpdate(BaseModel):
+    title: Optional[str] = Field(None, min_length=1)
+    description: Optional[str] = None
     status: Optional[TaskStatus] = None
+    priority: Optional[PriorityLevel] = None
+    due_date: Optional[date] = None
+    location: Optional[str] = None
+    latitude: Optional[float] = None
+    longitude: Optional[float] = None
 
 
-class TaskAssignmentCreate(BaseModel):
-    user_id: UUID4
+class TaskAssignmentBase(BaseModel):
     task_id: UUID4
+    user_id: UUID4
 
 
-class TaskAssignmentResponse(TaskAssignmentCreate):
-    id: UUID4
+class TaskAssignmentCreate(TaskAssignmentBase):
+    pass
+
+
+class TaskAssignmentUpdate(BaseModel):
+    completed_at: datetime
+
+
+class TaskAssignmentResponse(TaskAssignmentBase, BaseSchema):
     completed_at: Optional[datetime] = None
-    created_at: datetime
-    updated_at: datetime
-
-    class Config:
-        from_attributes = True
 
 
-class TaskResponse(TaskBase):
-    id: UUID4
+class TaskCommentBase(BaseModel):
+    content: str = Field(..., min_length=1)
+
+
+class TaskCommentCreate(TaskCommentBase):
+    task_id: UUID4
+    user_id: UUID4
+
+
+class TaskCommentResponse(TaskCommentBase, BaseSchema):
+    task_id: UUID4
+    user_id: UUID4
+
+
+class TaskResponse(TaskBase, BaseSchema):
     project_id: UUID4
-    status: TaskStatus
-    assignments: List[TaskAssignmentResponse]
-    created_at: datetime
-    updated_at: datetime
-
-    class Config:
-        from_attributes = True
+    assignments: List[TaskAssignmentResponse] = []
+    comments: List[TaskCommentResponse] = []
