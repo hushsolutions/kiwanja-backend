@@ -1,69 +1,45 @@
+from typing import List, Optional, Any
 from sqlalchemy.orm import Session
-from sqlalchemy import select
-from typing import List, Optional
-from datetime import datetime
-from uuid import UUID
-from app.models.project import Task, TaskAssignment
+from app.models.task import Task, TaskAssignment, TaskStatus
 from app.schemas.task import TaskCreate, TaskUpdate, TaskAssignmentCreate
+from .base import CRUDBase
 
 
-class TaskCRUD:
-    @staticmethod
-    def create(db: Session, *, data: TaskCreate) -> Task:
-        db_task = Task(**data.model_dump())
-        db.add(db_task)
-        db.commit()
-        db.refresh(db_task)
-        return db_task
+class CRUDTask(CRUDBase[Task, TaskCreate, TaskUpdate]):
+    def create(self, db: Session, *, obj_in: TaskCreate) -> Task:
+        create_data = obj_in.model_dump(exclude={"assigned_users"})
+        db_obj = Task(**create_data)
 
-    @staticmethod
-    def get(db: Session, task_id: UUID) -> Optional[Task]:
-        return db.get(Task, task_id)
+        if obj_in.assigned_users:
+            for user_id in obj_in.assigned_users:
+                assignment = TaskAssignment(task=db_obj, user_id=user_id)
+                db.add(assignment)
 
-    @staticmethod
-    def get_by_project(
-        db: Session,
-        project_id: UUID,
-        status: Optional[str] = None
-    ) -> List[Task]:
-        query = select(Task).where(Task.project_id == project_id)
-        if status:
-            query = query.where(Task.status == status)
-        return db.scalars(query).all()
-
-    @staticmethod
-    def update(db: Session, *, db_obj: Task, data: TaskUpdate) -> Task:
-        update_data = data.model_dump(exclude_unset=True)
-        for field, value in update_data.items():
-            setattr(db_obj, field, value)
         db.add(db_obj)
         db.commit()
         db.refresh(db_obj)
         return db_obj
 
-    @staticmethod
-    def delete(db: Session, *, task_id: UUID) -> bool:
-        task = db.get(Task, task_id)
-        if not task:
-            return False
-        db.delete(task)
-        db.commit()
-        return True
+    def get_project_tasks(
+        self, db: Session, *, project_id: Any, status: Optional[TaskStatus] = None
+    ) -> List[Task]:
+        query = db.query(self.model).filter(Task.project_id == project_id)
+        if status:
+            query = query.filter(Task.status == status)
+        return query.all()
 
-    @staticmethod
-    def assign_user(db: Session, *, data: TaskAssignmentCreate) -> TaskAssignment:
-        db_assignment = TaskAssignment(**data.model_dump())
-        db.add(db_assignment)
-        db.commit()
-        db.refresh(db_assignment)
-        return db_assignment
-
-    @staticmethod
-    def complete_assignment(db: Session, *, assignment_id: UUID) -> TaskAssignment:
-        assignment = db.get(TaskAssignment, assignment_id)
-        if assignment:
-            assignment.completed_at = datetime.utcnow()
+    def assign_users(
+        self, db: Session, *, task_id: Any, user_ids: List[Any]
+    ) -> List[TaskAssignment]:
+        assignments = []
+        for user_id in user_ids:
+            assignment = TaskAssignment(task_id=task_id, user_id=user_id)
             db.add(assignment)
-            db.commit()
+            assignments.append(assignment)
+        db.commit()
+        for assignment in assignments:
             db.refresh(assignment)
-        return assignment
+        return assignments
+
+
+crud_task = CRUDTask(Task)

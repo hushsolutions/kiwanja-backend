@@ -1,64 +1,40 @@
+from typing import List, Optional, Any
 from sqlalchemy.orm import Session
-from sqlalchemy import select
-from typing import List, Optional
-from app.models.project import Project
+from app.models.project import Project, ProjectStatus
 from app.schemas.project import ProjectCreate, ProjectUpdate
-from uuid import UUID
+from .base import CRUDBase
 
 
-class ProjectCRUD:
-    @staticmethod
-    def create(db: Session, *, data: ProjectCreate) -> Project:
-        db_project = Project(**data.model_dump())
-        db.add(db_project)
-        db.commit()
-        db.refresh(db_project)
-        return db_project
+class CRUDProject(CRUDBase[Project, ProjectCreate, ProjectUpdate]):
+    def create(self, db: Session, *, obj_in: ProjectCreate) -> Project:
+        create_data = obj_in.model_dump(exclude={"members"})
+        db_obj = Project(**create_data)
 
-    @staticmethod
-    def get(db: Session, project_id: UUID) -> Optional[Project]:
-        return db.get(Project, project_id)
-
-    @staticmethod
-    def get_multi(
-        db: Session,
-        *,
-        skip: int = 0,
-        limit: int = 100,
-        manager_id: Optional[UUID] = None,
-        status: Optional[str] = None
-    ) -> List[Project]:
-        query = select(Project)
-
-        if manager_id:
-            query = query.where(Project.manager_id == manager_id)
-        if status:
-            query = query.where(Project.status == status)
-
-        return db.scalars(query.offset(skip).limit(limit)).all()
-
-    @staticmethod
-    def update(
-        db: Session,
-        *,
-        db_obj: Project,
-        data: ProjectUpdate
-    ) -> Project:
-        update_data = data.model_dump(exclude_unset=True)
-
-        for field, value in update_data.items():
-            setattr(db_obj, field, value)
+        if obj_in.members:
+            from app.services.user import CRUDUser
+            for member in obj_in.members:
+                user = CRUDUser.get(db, id=member.user_id)
+                if user:
+                    db_obj.members.append(user)
 
         db.add(db_obj)
         db.commit()
         db.refresh(db_obj)
         return db_obj
 
-    @staticmethod
-    def delete(db: Session, *, project_id: UUID) -> bool:
-        project = db.get(Project, project_id)
-        if not project:
-            return False
-        db.delete(project)
-        db.commit()
-        return True
+    def get_by_manager(
+        self, db: Session, *, manager_id: Any, skip: int = 0, limit: int = 100
+    ) -> List[Project]:
+        return db.query(self.model).filter(
+            Project.manager_id == manager_id
+        ).offset(skip).limit(limit).all()
+
+    def get_by_status(
+        self, db: Session, *, status: ProjectStatus, skip: int = 0, limit: int = 100
+    ) -> List[Project]:
+        return db.query(self.model).filter(
+            Project.status == status
+        ).offset(skip).limit(limit).all()
+
+
+crud_project = CRUDProject(Project)
