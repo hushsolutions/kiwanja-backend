@@ -1,10 +1,9 @@
-# app/services/auth.py
 from datetime import datetime, timedelta
 from jose import JWTError, jwt
 from sqlalchemy.orm import Session
 from fastapi import HTTPException, Depends
 from fastapi.security import OAuth2PasswordBearer
-from app.schemas.user import UserLogin, TokenData
+from app.schemas.token import TokenData, Token
 from app.models.user import User
 from app.utils.auth import verify_password
 from app.db import get_db
@@ -51,7 +50,17 @@ async def get_current_user(token: str = Depends(oauth2_scheme), db: Session = De
         user_id: str = payload.get("sub")
         if user_id is None:
             raise credentials_exception
-        token_data = TokenData(user_id=user_id)
+
+        token_data = TokenData(
+            user_id=user_id,
+            exp=datetime.fromtimestamp(payload.get("exp")),
+            role=payload.get("role")
+        )
+
+        # Check token expiration
+        if token_data.exp and token_data.exp < datetime.utcnow():
+            raise credentials_exception
+
     except JWTError:
         raise credentials_exception
 
