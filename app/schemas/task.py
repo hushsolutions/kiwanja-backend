@@ -1,6 +1,7 @@
 from typing import List, Optional
 from datetime import date, datetime
 from pydantic import BaseModel, Field, UUID4
+from .base import BaseSchema
 from enum import Enum
 
 
@@ -8,6 +9,12 @@ class TaskPriority(str, Enum):
     HIGH = "high"
     MEDIUM = "medium"
     LOW = "low"
+
+
+class TaskAssignmentStatus(str, Enum):
+    PENDING = "pending"
+    IN_PROGRESS = "in_progress"
+    COMPLETED = "completed"
 
 
 class TaskStatus(str, Enum):
@@ -18,28 +25,59 @@ class TaskStatus(str, Enum):
     BLOCKED = "blocked"
 
 
-class TaskAssignmentStatus(str, Enum):
-    ASSIGNED = "assigned"
-    ACCEPTED = "accepted"
-    DECLINED = "declined"
-    IN_PROGRESS = "in_progress"
-    COMPLETED = "completed"
+class TaskBase(BaseModel):
+    title: str = Field(..., min_length=1)
+    description: Optional[str] = None
+    status: TaskStatus = TaskStatus.PENDING
+    priority: TaskPriority = TaskPriority.MEDIUM
+    due_date: date
+    location: Optional[str] = None
+    latitude: Optional[float] = None
+    longitude: Optional[float] = None
+
+
+class TaskCreate(TaskBase):
+    project_id: UUID4
+    assigned_users: Optional[List[UUID4]] = None
+
+
+class TaskUpdate(BaseModel):
+    title: Optional[str] = Field(None, min_length=1)
+    description: Optional[str] = None
+    status: Optional[TaskStatus] = None
+    priority: Optional[TaskPriority] = None
+    due_date: Optional[date] = None
+    location: Optional[str] = None
+    latitude: Optional[float] = None
+    longitude: Optional[float] = None
+
+
+class TaskAssignmentResponse(BaseModel):
+    id: UUID4
+    task_id: UUID4
+    user_id: UUID4
+    completed_at: Optional[datetime] = None
+
+    class Config:
+        from_attributes = True
+
+
+class TaskResponse(TaskBase, BaseSchema):
+    project_id: UUID4
+    assignments: List[TaskAssignmentResponse] = []
+
+    class Config:
+        from_attributes = True
 
 
 class TaskAssignmentCreate(BaseModel):
     task_id: UUID4
     user_id: UUID4
-    due_date: Optional[date] = None
-    priority: Optional[TaskPriority] = TaskPriority.MEDIUM
-    notes: Optional[str] = None
 
 
 class BulkTaskAssignment(BaseModel):
     task_id: UUID4
     user_ids: List[UUID4]
-    due_date: Optional[date] = None
-    priority: Optional[TaskPriority] = TaskPriority.MEDIUM
-    notes: Optional[str] = None
 
 
 class TaskAssignmentUpdate(BaseModel):
@@ -49,19 +87,10 @@ class TaskAssignmentUpdate(BaseModel):
     actual_hours: Optional[float] = None
 
 
-class TaskAssignmentResponse(BaseModel):
-    id: UUID4
+class TaskAssignmentResponse(BaseSchema):
     task_id: UUID4
     user_id: UUID4
-    status: TaskAssignmentStatus
-    priority: TaskPriority
-    assigned_at: datetime
-    due_date: Optional[date]
-    progress: float = 0
     completed_at: Optional[datetime] = None
-    actual_hours: Optional[float] = None
-    notes: Optional[str] = None
-    completion_notes: Optional[str] = None
 
     class Config:
         from_attributes = True

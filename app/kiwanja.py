@@ -6,6 +6,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.api.v1.endpoints import (
+    assignment,
     auth,
     users,
     projects,
@@ -37,7 +38,9 @@ app.include_router(
     projects.router, prefix="/api/v1/projects", tags=["projects"])
 app.include_router(tasks.router, prefix="/api/v1/tasks", tags=["tasks"])
 app.include_router(
-    location.router, prefix="/api/v1/locations", tags=['location'])
+    assignment.router, prefix="/api/v1/assignments", tags=['assignments'])
+app.include_router(
+    location.router, prefix="/api/v1/locations", tags=['locations'])
 
 
 @app.get("/")

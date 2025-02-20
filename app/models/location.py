@@ -1,20 +1,20 @@
-from sqlalchemy import Column, Float, Integer, String, Boolean, ForeignKey, Enum as SQLEnum, JSON
+from sqlalchemy import Column, Float, Integer, Boolean, ForeignKey, Enum as SQLEnum, JSON, String
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import relationship
 import enum
 from .base import BaseModel
 
 
-class ConnectionStatus(str, enum.Enum):
-    ONLINE = "online"
-    OFFLINE = "offline"
-    UNSTABLE = "unstable"
-
-
 class LocationAccuracy(str, enum.Enum):
     HIGH = "high"
     MEDIUM = "medium"
     LOW = "low"
+
+
+class ConnectionStatus(str, enum.Enum):
+    ONLINE = "online"
+    OFFLINE = "offline"
+    UNSTABLE = "unstable"
 
 
 class LocationPoint(BaseModel):
@@ -26,12 +26,12 @@ class LocationPoint(BaseModel):
         "projects.id"), nullable=False)
     latitude = Column(Float, nullable=False)
     longitude = Column(Float, nullable=False)
-    accuracy = Column(Float, nullable=False)  # In meters
+    accuracy = Column(Float, nullable=False)
     accuracy_level = Column(SQLEnum(LocationAccuracy), nullable=False)
     battery_level = Column(Integer)
     connection_status = Column(SQLEnum(ConnectionStatus), nullable=False)
-    speed = Column(Float)  # In meters per second
-    heading = Column(Float)  # In degrees
+    speed = Column(Float)
+    heading = Column(Float)
     altitude = Column(Float)
     is_moving = Column(Boolean, default=False)
     is_inside_geofence = Column(Boolean)
@@ -39,8 +39,8 @@ class LocationPoint(BaseModel):
         UUID(as_uuid=True), ForeignKey("geofences.id"))
     device_info = Column(JSON)
     network_info = Column(JSON)
-    distance_from_last = Column(Float)  # Distance from last point in meters
-    time_since_last = Column(Float)  # Time since last update in seconds
+    distance_from_last = Column(Float)
+    time_since_last = Column(Float)
 
     # Relationships
     user = relationship("User", back_populates="location_points")

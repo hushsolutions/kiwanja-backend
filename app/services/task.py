@@ -1,128 +1,109 @@
 from typing import List, Optional, Any
-from datetime import datetime
 from sqlalchemy.orm import Session
-from pydantic import UUID4
-from sqlalchemy import and_, or_
 from app.models.task import Task, TaskAssignment
-from app.schemas.task import (
-    TaskAssignmentCreate,
-    TaskAssignmentUpdate,
-    BulkTaskAssignment,
-    TaskAssignmentStatus
-)
+from app.schemas.task import TaskCreate, TaskUpdate, TaskStatus, TaskResponse
 from .base import CRUDBase
 
 
-class CRUDTaskAssignment:
-    @staticmethod
-    def create_assignment(
-        db: Session,
-        *,
-        obj_in: TaskAssignmentCreate
-    ) -> TaskAssignment:
-        db_obj = TaskAssignment(
-            task_id=obj_in.task_id,
-            user_id=obj_in.user_id
-            # completed_at will be null by default
-        )
-        db.add(db_obj)
-        db.commit()
-        db.refresh(db_obj)
-        return db_obj
+class CRUDTask(CRUDBase[Task, TaskCreate, TaskUpdate]):
+    def create(self, db: Session, *, obj_in: TaskCreate) -> Task:
+        """Create a new task with optional user assignments"""
+        create_data = obj_in.model_dump(exclude={"assigned_users"})
+        db_obj = Task(**create_data)
 
-    @staticmethod
-    def bulk_assign(
-        db: Session,
-        *,
-        obj_in: BulkTaskAssignment
-    ) -> List[TaskAssignment]:
-        assignments = []
-        for user_id in obj_in.user_ids:
-            # Check if assignment already exists
-            existing = db.query(TaskAssignment).filter(
-                and_(
-                    TaskAssignment.task_id == obj_in.task_id,
-                    TaskAssignment.user_id == user_id
-                )
-            ).first()
-
-            if not existing:
+        # Add task assignments if provided
+        if obj_in.assigned_users:
+            for user_id in obj_in.assigned_users:
                 assignment = TaskAssignment(
-                    task_id=obj_in.task_id,
-                    user_id=user_id,
-                    status=TaskAssignmentStatus.ASSIGNED,
-                    priority=obj_in.priority,
-                    due_date=obj_in.due_date,
-                    notes=obj_in.notes,
-                    progress=0
+                    task=db_obj,
+                    user_id=user_id
                 )
                 db.add(assignment)
-                assignments.append(assignment)
-
-        db.commit()
-        for assignment in assignments:
-            db.refresh(assignment)
-        return assignments
-
-    @staticmethod
-    def update_assignment(
-        db: Session,
-        *,
-        db_obj: TaskAssignment,
-        obj_in: TaskAssignmentUpdate
-    ) -> TaskAssignment:
-        update_data = obj_in.model_dump(exclude_unset=True)
-
-        # If status is being updated to completed
-        if (update_data.get('status') == TaskAssignmentStatus.COMPLETED and
-                db_obj.status != TaskAssignmentStatus.COMPLETED):
-            update_data['completed_at'] = datetime.utcnow()
-            update_data['progress'] = 100
-
-        for field, value in update_data.items():
-            setattr(db_obj, field, value)
 
         db.add(db_obj)
         db.commit()
         db.refresh(db_obj)
+
+        # Make sure all relationships are loaded
+        db.refresh(db_obj, attribute_names=['assignments'])
         return db_obj
 
-    @staticmethod
-    def get_user_assignments(
-        db: Session,
-        user_id: UUID4,
-        status: Optional[TaskAssignmentStatus] = None
-    ) -> List[TaskAssignment]:
-        query = db.query(TaskAssignment).filter(
-            TaskAssignment.user_id == user_id)
+    def get_project_tasks(
+        self, db: Session, *, project_id: Any, status: Optional[TaskStatus] = None
+    ) -> List[Task]:
+        """Get all tasks for a specific project"""
+        query = db.query(self.model).filter(Task.project_id == project_id)
         if status:
-            query = query.filter(TaskAssignment.status == status)
-        return query.order_by(TaskAssignment.due_date.asc()).all()
+            query = query.filter(Task.status == status)
+        tasks = query.all()
+        # Load assignments for each task
+        for task in tasks:
+            db.refresh(task, attribute_names=['assignments'])
+        return tasks
 
-    @staticmethod
-    def get_task_assignments(
-        db: Session,
-        task_id: UUID4,
-        status: Optional[TaskAssignmentStatus] = None
-    ) -> List[TaskAssignment]:
-        query = db.query(TaskAssignment).filter(
-            TaskAssignment.task_id == task_id)
+    def get_user_tasks(
+        self, db: Session, *, user_id: Any, status: Optional[TaskStatus] = None
+    ) -> List[Task]:
+        """Get all tasks assigned to a specific user"""
+        query = db.query(self.model).join(TaskAssignment).filter(
+            TaskAssignment.user_id == user_id
+        )
         if status:
-            query = query.filter(TaskAssignment.status == status)
-        return query.all()
+            query = query.filter(Task.status == status)
+        tasks = query.all()
+        # Load assignments for each task
+        for task in tasks:
+            db.refresh(task, attribute_names=['assignments'])
+        return tasks
 
-    @staticmethod
-    def get_assignment(
-        db: Session,
-        task_id: UUID4,
-        user_id: UUID4
-    ) -> Optional[TaskAssignment]:
-        return db.query(TaskAssignment).filter(
-            and_(
-                TaskAssignment.task_id == task_id,
-                TaskAssignment.user_id == user_id
-            )
+    def update_status(
+        self, db: Session, *, task_id: Any, status: TaskStatus
+    ) -> Task:
+        """Update task status"""
+        db_obj = self.get(db, id=task_id)
+        if not db_obj:
+            return None
+
+        db_obj.status = status
+        db.add(db_obj)
+        db.commit()
+        db.refresh(db_obj)
+        db.refresh(db_obj, attribute_names=['assignments'])
+        return db_obj
+
+    def add_assignment(
+        self, db: Session, *, task_id: Any, user_id: Any
+    ) -> TaskAssignment:
+        """Assign a user to a task"""
+        # Check if assignment already exists
+        existing = db.query(TaskAssignment).filter(
+            TaskAssignment.task_id == task_id,
+            TaskAssignment.user_id == user_id
         ).first()
 
+        if existing:
+            return existing
 
-crud_task_assignment = CRUDTaskAssignment()
+        assignment = TaskAssignment(
+            task_id=task_id,
+            user_id=user_id
+        )
+        db.add(assignment)
+        db.commit()
+        db.refresh(assignment)
+        return assignment
+
+    def remove_assignment(
+        self, db: Session, *, task_id: Any, user_id: Any
+    ) -> bool:
+        """Remove a user assignment from a task"""
+        result = db.query(TaskAssignment).filter(
+            TaskAssignment.task_id == task_id,
+            TaskAssignment.user_id == user_id
+        ).delete()
+
+        db.commit()
+        return bool(result)
+
+
+crud_task = CRUDTask(Task)
