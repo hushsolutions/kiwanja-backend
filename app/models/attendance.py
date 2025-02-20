@@ -13,7 +13,7 @@ class AttendanceStatus(str, enum.Enum):
 
 
 class Attendance(BaseModel):
-    __tablename__ = "attendance"
+    __tablename__ = "attendances"
 
     user_id = Column(UUID(as_uuid=True), ForeignKey(
         "users.id"), nullable=False)

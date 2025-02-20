@@ -14,6 +14,7 @@ class CRUDBase(Generic[ModelType, CreateSchemaType, UpdateSchemaType]):
         self.model = model
 
     def get(self, db: Session, id: Any) -> Optional[ModelType]:
+        print("We are herre")
         return db.query(self.model).filter(self.model.id == id).first()
 
     def get_multi(

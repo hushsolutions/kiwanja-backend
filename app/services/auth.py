@@ -1,3 +1,4 @@
+# app/services/auth.py
 from datetime import datetime, timedelta
 from jose import JWTError, jwt
 from sqlalchemy.orm import Session
@@ -7,16 +8,17 @@ from app.schemas.token import TokenData, Token
 from app.models.user import User
 from app.utils.auth import verify_password
 from app.db import get_db
-from typing import Optional
+from typing import Optional, Union, Any
 import os
 from dotenv import load_dotenv
+from uuid import UUID
 
 load_dotenv()
 
 # Get secret key from environment variables
 SECRET_KEY = os.getenv("SECRET_KEY", "your_secret_key")
 ALGORITHM = "HS256"
-ACCESS_TOKEN_EXPIRE_MINUTES = 60
+ACCESS_TOKEN_EXPIRE_MINUTES = 1440
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="token")
 
@@ -28,15 +30,37 @@ def authenticate_user(db: Session, email: str, password: str) -> Optional[User]:
     return user
 
 
-def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -> str:
-    to_encode = data.copy()
+def create_access_token(
+    subject: Union[str, Any],
+    expires_delta: Optional[timedelta] = None,
+    additional_claims: dict = None
+) -> str:
+    """
+    Create a new access token.
+
+    Args:
+        subject: The subject of the token (usually user ID)
+        expires_delta: Optional expiration time
+        additional_claims: Optional additional claims to include in the token
+
+    Returns:
+        str: The encoded JWT token
+    """
     if expires_delta:
         expire = datetime.utcnow() + expires_delta
     else:
         expire = datetime.utcnow() + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
-    to_encode.update({"exp": expire})
-    encoded_jwt = jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
-    return encoded_jwt
+
+    # Convert UUID to string if necessary
+    if isinstance(subject, UUID):
+        subject = str(subject)
+
+    to_encode = {"exp": expire, "sub": subject}
+
+    if additional_claims:
+        to_encode.update(additional_claims)
+
+    return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
 
 
 async def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)) -> User:

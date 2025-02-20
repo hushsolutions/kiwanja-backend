@@ -6,36 +6,37 @@ from .base import CRUDBase
 
 
 class CRUDTask(CRUDBase[Task, TaskCreate, TaskUpdate]):
-    def create(self, db: Session, *, obj_in: TaskCreate) -> Task:
-        create_data = obj_in.model_dump(exclude={"assigned_users"})
-        db_obj = Task(**create_data)
+    def get_user_assignment(
+        self, db: Session, *, task_id: Any, user_id: Any
+    ) -> Optional[TaskAssignment]:
+        return db.query(TaskAssignment).filter(
+            TaskAssignment.task_id == task_id,
+            TaskAssignment.user_id == user_id
+        ).first()
 
-        if obj_in.assigned_users:
-            for user_id in obj_in.assigned_users:
-                assignment = TaskAssignment(task=db_obj, user_id=user_id)
-                db.add(assignment)
-
+    def assign_user(
+        self, db: Session, *, obj_in: TaskAssignmentCreate
+    ) -> TaskAssignment:
+        db_obj = TaskAssignment(
+            task_id=obj_in.task_id,
+            user_id=obj_in.user_id
+        )
         db.add(db_obj)
         db.commit()
         db.refresh(db_obj)
         return db_obj
 
-    def get_project_tasks(
-        self, db: Session, *, project_id: Any, status: Optional[TaskStatus] = None
-    ) -> List[Task]:
-        query = db.query(self.model).filter(Task.project_id == project_id)
-        if status:
-            query = query.filter(Task.status == status)
-        return query.all()
-
-    def assign_users(
+    # For bulk assignments if needed
+    def assign_multiple_users(
         self, db: Session, *, task_id: Any, user_ids: List[Any]
     ) -> List[TaskAssignment]:
         assignments = []
         for user_id in user_ids:
-            assignment = TaskAssignment(task_id=task_id, user_id=user_id)
-            db.add(assignment)
-            assignments.append(assignment)
+            if not self.get_user_assignment(db, task_id=task_id, user_id=user_id):
+                assignment = TaskAssignment(task_id=task_id, user_id=user_id)
+                db.add(assignment)
+                assignments.append(assignment)
+
         db.commit()
         for assignment in assignments:
             db.refresh(assignment)

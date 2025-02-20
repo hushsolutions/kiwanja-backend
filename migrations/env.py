@@ -1,7 +1,10 @@
 import os
 from app.models.user import User
 from app.models.attendance import Attendance
-from app.models.project import Project, ProjectMember, Task, TaskAssignment, TaskComment, Geofence, LocationPoint
+from app.models.project import Project
+from app.models.project_members import project_members
+from app.models.location import LocationPoint
+from app.models.task import Task
 from app.models.base import Base
 from logging.config import fileConfig
 

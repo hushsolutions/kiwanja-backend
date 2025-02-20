@@ -1,3 +1,7 @@
+from pydantic import BaseModel
+from app.schemas.attendance import AttendanceResponse, AttendanceStatus
+from datetime import datetime
+from typing import Optional
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
@@ -6,9 +10,10 @@ from app.api import deps
 from app.services.attendance import crud_attendance
 from app.schemas.attendance import (
     AttendanceCreate,
-    AttendanceUpdate,
+    AttendanceClockIn,
     AttendanceResponse,
-    AttendanceStatusCheck
+    AttendanceClockOut,
+    AttendanceUpdate
 )
 from app.models.user import User
 
@@ -19,8 +24,8 @@ router = APIRouter()
 async def clock_in(
     *,
     db: Session = Depends(deps.get_db),
-    attendance_in: AttendanceCreate,
-    current_user: User = Depends(deps.get_current_user)
+    clock_in_data: AttendanceClockIn,
+    current_user: User = Depends(deps.get_current_active_user)
 ):
     # Check if already clocked in
     current_status = crud_attendance.get_user_current_status(
@@ -31,54 +36,73 @@ async def clock_in(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Already clocked in",
         )
-    return crud_attendance.create(db, obj_in=attendance_in)
+
+    # Create attendance record
+    attendance_data = AttendanceCreate(
+        user_id=current_user.id,
+        check_in_time=datetime.utcnow(),
+        status=clock_in_data.status,
+        location_point_id=clock_in_data.location_point_id,
+        notes=clock_in_data.notes
+    )
+
+    try:
+        return crud_attendance.create(db, obj_in=attendance_data)
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Could not create attendance record: {str(e)}"
+        )
 
 
 @router.post("/clock-out", response_model=AttendanceResponse)
 async def clock_out(
     *,
     db: Session = Depends(deps.get_db),
-    current_user: User = Depends(deps.get_current_user)
+    clock_out_data: Optional[AttendanceClockOut] = None,
+    current_user: User = Depends(deps.get_current_active_user)
 ):
+    # Get current attendance record
     current_status = crud_attendance.get_user_current_status(
         db, user_id=current_user.id
     )
+
+    # Check if user is clocked in
     if not current_status:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Not clocked in",
         )
 
-    check_out_time = datetime.utcnow()
-    total_hours = (check_out_time -
-                   current_status.check_in_time).total_seconds() / 3600
+    try:
+        # Calculate time worked
+        check_out_time = datetime.utcnow()
+        total_hours = (check_out_time -
+                       current_status.check_in_time).total_seconds() / 3600
 
-    update_data = AttendanceUpdate(
-        check_out_time=check_out_time,
-        total_hours=total_hours
-    )
+        # Prepare update data
+        update_data = AttendanceUpdate(
+            check_out_time=check_out_time,
+            total_hours=round(total_hours, 2)  # Round to 2 decimal places
+        )
 
-    return crud_attendance.update(db, db_obj=current_status, obj_in=update_data)
+        # Update notes if provided
+        if clock_out_data and clock_out_data.notes:
+            current_status.notes = (
+                f"{current_status.notes or ''}\nClock-out notes: {clock_out_data.notes}"
+            ).strip()
 
+        # Update attendance record
+        updated_attendance = crud_attendance.update(
+            db,
+            db_obj=current_status,
+            obj_in=update_data
+        )
 
-@router.get("/history", response_model=List[AttendanceResponse])
-async def get_attendance_history(
-    start_date: Optional[date] = None,
-    end_date: Optional[date] = None,
-    db: Session = Depends(deps.get_db),
-    current_user: User = Depends(deps.get_current_user)
-):
-    # Convert dates to datetime
-    start_datetime = datetime.combine(
-        start_date, datetime.min.time()
-    ) if start_date else None
-    end_datetime = datetime.combine(
-        end_date, datetime.max.time()
-    ) if end_date else None
+        return updated_attendance
 
-    return crud_attendance.get_user_history(
-        db,
-        user_id=current_user.id,
-        start_date=start_datetime,
-        end_date=end_datetime
-    )
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Could not update attendance record: {str(e)}"
+        )

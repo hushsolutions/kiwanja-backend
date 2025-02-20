@@ -23,8 +23,14 @@ def login(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Incorrect email or password",
         )
+
+    access_token = create_access_token(
+        subject=user.id,
+        additional_claims={"role": user.role}
+    )
+
     return {
-        "access_token": create_access_token(user.id),
+        "access_token": access_token,
         "token_type": "bearer",
     }
 

@@ -13,6 +13,16 @@ class AttendanceStatus(str, Enum):
     ABSENT = "absent"
 
 
+class AttendanceClockIn(BaseModel):
+    status: AttendanceStatus
+    location_point_id: Optional[UUID4] = None
+    notes: Optional[str] = None
+
+
+class AttendanceClockOut(BaseModel):
+    notes: Optional[str] = None
+
+
 class AttendanceBase(BaseModel):
     user_id: UUID4
     check_in_time: datetime
