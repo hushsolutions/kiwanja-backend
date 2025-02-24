@@ -13,6 +13,9 @@ from app.models.location import LocationPoint, Geofence
 from app.models.project import Project
 from app.models.task import Task, TaskAssignment, TaskComment
 from app.models.notification import Notification
+from app.models.staff import Staff
+from app.models.analytics import AnalyticsSnapshot, Report, PerformanceMetric
+
 # from app.models.attendance import Attendance
 
 load_dotenv()

@@ -1,6 +1,6 @@
+from geoalchemy2 import Geography
 from sqlalchemy import Column, String, ForeignKey, Enum as SQLAEnum
 from sqlalchemy.orm import relationship
-from geoalchemy2 import Geography
 from app.models.base import BaseModel
 
 
@@ -10,8 +10,7 @@ class Staff(BaseModel):
     user_id = Column(ForeignKey("users.id"), unique=True, nullable=False)
     department = Column(String, nullable=True)
     contact_info = Column(String, nullable=True)
-    current_location = Column(
-        Geography(geometry_type='POINT', srid=4326), nullable=True)
+    current_location = Column(Geography('POINT', srid=4326), nullable=True)
     status = Column(SQLAEnum("active", "inactive", "on_leave", name="staff_status"),
                     default="active")
 
