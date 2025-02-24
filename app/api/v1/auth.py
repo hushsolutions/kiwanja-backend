@@ -80,3 +80,6 @@ async def refresh_token(token: str = Depends(oauth2_scheme)):
             detail="Could not validate refresh token",
             headers={"WWW-Authenticate": "Bearer"},
         )
+
+
+# TODO: add logic for checking if a user can manage a specific project or task
