@@ -59,6 +59,11 @@ class Geofence(BaseModel):
     longitude = Column(Float, nullable=False)
     radius = Column(Float, nullable=False)  # In meters
     is_active = Column(Boolean, default=True)
+    type = Column(SQLEnum("work_site", "restricted",
+                  "checkpoint", name="geofence_type"))
+
+    alert_type = Column(SQLEnum("entry_exit", "entry",
+                                "exit", "none", name="alert_type"))
 
     # Relationships
     project = relationship("Project", back_populates="geofences")

@@ -4,6 +4,7 @@ from uuid import UUID
 from sqlalchemy.orm import Session
 from sqlalchemy import or_, func
 from geoalchemy2 import Geography
+from app.models.project import ProjectMember
 from app.models.staff import Staff
 from app.models.task import Task, TaskAssignment
 from app.models.location import LocationPoint
@@ -83,8 +84,10 @@ class StaffService:
         if filters.department:
             query = query.filter(Staff.department == filters.department)
         if filters.project_id:
-            # potential bug here
-            query = query.filter(Staff.project_id == filters.project_id)
+            query = query.join(ProjectMember).filter(
+                ProjectMember.project_id == filters.project_id,
+                ProjectMember.user_id == Staff.user_id
+            )
 
         # Location-based filtering
         if filters.location_center and filters.location_radius:

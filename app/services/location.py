@@ -169,3 +169,18 @@ class LocationService:
             "timestamp": point.timestamp,
             "location": point.st_asgeojson
         } for point in points]
+
+    async def get_geofence(db: Session, geofence_id: UUID):
+        return await db.query(Geofence).filter(Geofence.id == geofence_id).first()
+
+    async def get_geofences(db: Session, filters: GeofenceFilters, skip: int = 0, limit: int = 100):
+        query = db.query(Geofence)
+        # Apply filters
+        if filters.project_id:
+            query = query.filter(Geofence.project_id == filters.project_id)
+        if filters.type:
+            query = query.filter(Geofence.type == filters.type)
+        if filters.active_only:
+            query = query.filter(Geofence.is_active == True)
+        # Return paginated results
+        return await query.offset(skip).limit(limit).all()

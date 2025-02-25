@@ -170,6 +170,29 @@ class TaskService:
         ).order_by(TaskComment.created_at.desc()).all()
 
     @staticmethod
+    async def get_tasks_by_status(db: Session, project_id: Optional[UUID] = None):
+        """Get tasks grouped by status for Kanban board view"""
+        query = db.query(Task)
+        if project_id:
+            query = query.filter(Task.project_id == project_id)
+
+        tasks: Task = await query.all()
+
+        # Group by status
+        result = {
+            "pending": [],
+            "in_progress": [],
+            "completed": [],
+            "blocked": []
+        }
+
+        for task in tasks:
+            if task.status in result:
+                result[task.status].append(task)
+
+        return result
+
+    @staticmethod
     async def assign_user(
         db: Session,
         task_id: UUID,
