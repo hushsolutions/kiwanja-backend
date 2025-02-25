@@ -1,13 +1,21 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, Request, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from app.core.config import settings
-from app.api.v1 import auth, projects, tasks
+from app.core.cache import RedisCache
+from app.middleware.auth import check_roles
+from app.api.v1 import (
+    auth, projects, tasks, staff, location,
+    analytics, notification, import_export
+)
+from app.api.v1.websockets import task
 
 # Create FastAPI app
 app = FastAPI(
     title=settings.PROJECT_NAME,
     version=settings.VERSION,
-    openapi_url=f"{settings.API_V1_STR}/openapi.json"
+    openapi_url=f"{settings.API_V1_STR}/openapi.json",
+    docs_url="/docs"
 )
 
 # Set up CORS middleware
@@ -19,24 +27,58 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Include routers
+# Include API routers
 app.include_router(
-    auth.router,
-    prefix=f"{settings.API_V1_STR}/auth",
-    tags=["authentication"]
-)
+    auth.router, prefix=f"{settings.API_V1_STR}/auth", tags=["authentication"])
+app.include_router(
+    projects.router, prefix=f"{settings.API_V1_STR}/projects", tags=["projects"])
+app.include_router(
+    tasks.router, prefix=f"{settings.API_V1_STR}/tasks", tags=["tasks"])
+app.include_router(
+    staff.router, prefix=f"{settings.API_V1_STR}/staff", tags=["staff"])
+app.include_router(
+    location.router, prefix=f"{settings.API_V1_STR}/location", tags=["location"])
+app.include_router(
+    analytics.router, prefix=f"{settings.API_V1_STR}/analytics", tags=["analytics"])
+app.include_router(notification.router,
+                   prefix=f"{settings.API_V1_STR}/notifications", tags=["notifications"])
+app.include_router(import_export.router,
+                   prefix=f"{settings.API_V1_STR}/import-export", tags=["import-export"])
 
-app.include_router(
-    projects.router,
-    prefix=f"{settings.API_V1_STR}/projects",
-    tags=["projects"]
-)
+# Include WebSocket routers
+app.include_router(task.router, tags=["websockets"])
+# Include other WebSocket routers
 
-app.include_router(
-    tasks.router,
-    prefix=f"{settings.API_V1_STR}/tasks",
-    tags=["tasks"]
-)
+# Global exception handler
+
+
+@app.exception_handler(Exception)
+async def global_exception_handler(request: Request, exc: Exception):
+    if isinstance(exc, HTTPException):
+        return JSONResponse(
+            status_code=exc.status_code,
+            content={"error": exc.detail},
+        )
+    return JSONResponse(
+        status_code=500,
+        content={"error": "Internal server error"},
+    )
+
+# Startup event
+
+
+# @app.on_event("startup")
+# async def startup_event():
+#     # Initialize connections, caches, etc.
+#     pass
+
+# # Shutdown event
+
+
+# @app.on_event("shutdown")
+# async def shutdown_event():
+#     # Clean up resources
+#     pass
 
 
 @app.get("/")
@@ -46,6 +88,11 @@ async def root():
         "version": settings.VERSION,
         "docs_url": "/docs"
     }
+
+
+@app.get("/health")
+async def health_check():
+    return {"status": "healthy"}
 
 if __name__ == "__main__":
     import uvicorn

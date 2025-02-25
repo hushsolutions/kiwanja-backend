@@ -35,5 +35,9 @@ class Settings(BaseSettings):
         "env_file": ".env",
     }
 
+    @property
+    def REDIS_URL(self) -> str:
+        return f"redis://{self.REDIS_HOST}:{self.REDIS_PORT}/0"
+
 
 settings = Settings()
