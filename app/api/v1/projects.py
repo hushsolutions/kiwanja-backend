@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 from uuid import UUID
 
 from app.core.deps import get_db, get_pagination_params
-from app.middleware.auth import get_current_active_user, check_roles
+from app.middleware.auth import get_current_active_user, check_roles, check_manager
 from app.models.user import User
 from app.schemas.project import (
     ProjectCreate, ProjectUpdate, ProjectResponse,
@@ -85,7 +85,7 @@ async def update_project(
     project_id: UUID,
     project_data: ProjectUpdate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(check_roles(["admin", "project_manager"]))
+    current_user: User = Depends(check_manager)
 ):
     """Update a project."""
     project = await ProjectService.update_project(db, project_id, project_data)
@@ -119,7 +119,7 @@ async def add_project_member(
     project_id: UUID,
     member_data: ProjectMemberCreate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(check_roles(["admin", "project_manager"]))
+    current_user: User = Depends(check_manager)
 ):
     """Add a member to a project."""
     member = await ProjectService.add_project_member(db, project_id, member_data)
@@ -138,6 +138,7 @@ async def get_project_members(
     current_user: User = Depends(get_current_active_user)
 ):
     """Get all members of a project."""
+    # might get reponsevalidator error
     members = await ProjectService.get_project_members(db, project_id)
     return members
 
@@ -148,7 +149,7 @@ async def update_project_member(
     user_id: UUID,
     member_data: ProjectMemberUpdate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(check_roles(["admin", "project_manager"]))
+    current_user: User = Depends(check_manager)
 ):
     """Update a project member's role."""
     member = await ProjectService.update_project_member(db, project_id, user_id, member_data)
@@ -192,6 +193,7 @@ async def get_project_statistics(
             detail="Project not found"
         )
 
+    # Name error
     stats = await ProjectService.get_project_statistics(db, project_id)
     return stats
 
@@ -205,7 +207,9 @@ async def bulk_add_members(
     db: Session = Depends(get_db),
     current_user: User = Depends(check_roles(["admin", "project_manager"]))
 ):
+    # Where is the project_id retrieved from?
     """Add multiple members to a project at once."""
+    # Name error
     results = await ProjectService.bulk_add_members(db, project_id, member_data)
     return results
 
@@ -219,5 +223,6 @@ async def get_project_task_summary(
     current_user: User = Depends(get_current_active_user)
 ):
     """Get summary of tasks in the project."""
+    # Name error
     summary = await ProjectService.get_task_summary(db, project_id)
     return summary

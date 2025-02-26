@@ -62,7 +62,7 @@ class ProjectService:
             return None
 
         # Update project attributes
-        for field, value in project_data.dict(exclude_unset=True).items():
+        for field, value in project_data.model_dump(exclude_unset=True).items():
             setattr(db_project, field, value)
 
         await db.commit()
@@ -157,7 +157,7 @@ class ProjectService:
         user_id: UUID,
         member_data: ProjectMemberUpdate
     ) -> Optional[ProjectMember]:
-        db_member = await db.query(ProjectMember).filter(
+        db_member: ProjectMember = await db.query(ProjectMember).filter(
             ProjectMember.project_id == project_id,
             ProjectMember.user_id == user_id
         ).first()
