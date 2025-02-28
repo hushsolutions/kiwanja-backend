@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 from uuid import UUID
 
 from app.core.deps import get_db, get_pagination_params
-from app.middleware.auth import get_current_active_user, check_roles
+from app.middleware.auth import get_current_active_user, check_manager
 from app.models.user import User
 from app.schemas.staff import (
     LocationPoint, StaffCreate, StaffUpdate, StaffResponse,
@@ -20,7 +20,7 @@ router = APIRouter()
 async def create_staff_member(
     staff_data: StaffCreate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(check_roles(["admin", "project_manager"]))
+    current_user: User = Depends(check_manager)
 ):
     """Create a new staff member."""
     try:
@@ -99,7 +99,7 @@ async def update_staff_member(
     staff_id: UUID,
     staff_data: StaffUpdate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(check_roles(["admin", "project_manager"]))
+    current_user: User = Depends(check_manager)
 ):
     """Update a staff member."""
     staff = await StaffService.update_staff(db, staff_id, staff_data)
@@ -192,7 +192,7 @@ async def bulk_assign_staff(
     project_id: UUID,
     staff_ids: List[UUID],
     db: Session = Depends(get_db),
-    current_user: User = Depends(check_roles(["admin", "project_manager"]))
+    current_user: User = Depends(check_manager)
 ):
     """Assign multiple staff members to a project."""
     results = await StaffService.bulk_assign_staff(db, project_id, staff_ids)  # potential bug
@@ -206,7 +206,7 @@ async def get_nearby_staff(
     radius: float = Query(..., gt=0),  # in meters
     project_id: Optional[UUID] = None,
     db: Session = Depends(get_db),
-    current_user: User = Depends(check_roles(["admin", "project_manager"]))
+    current_user: User = Depends(check_manager)
 ):
     """Get staff members within a specific radius of a location."""
     nearby_staff = await StaffService.get_nearby_staff(

@@ -126,17 +126,17 @@ class AnalyticsService:
         end_date: Optional[date] = None
     ) -> PerformanceMetrics:
         # Calculate project completion rate
-        projects = await db.query(Project).all()
+        projects: List[Project] = await db.query(Project).all()
         total_progress = sum(project.progress for project in projects)
         avg_progress = total_progress / len(projects) if projects else 0
 
         # Calculate task completion rate
-        tasks = await db.query(Task).all()
+        tasks: List[Task] = await db.query(Task).all()
         completed_tasks = len([t for t in tasks if t.status == "completed"])
         task_completion = completed_tasks / len(tasks) if tasks else 0
 
         # Calculate staff utilization
-        staff = await db.query(Staff).all()
+        staff: List[Staff] = await db.query(Staff).all()
         active_staff = len([s for s in staff if s.status == "active"])
         staff_utilization = active_staff / len(staff) if staff else 0
 

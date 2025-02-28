@@ -32,7 +32,7 @@ async def import_staff(
     if file_size > 1024 * 1024:  # Larger than 1MB
         # Queue task
         task = celery_app.send_task(
-            "app.tasks.celery_tasks.import_staff",
+            "app.tasks.my_celery_tasks.import_staff",
             args=[file, current_user.id]
         )
         return {"message": "Import started", "task_id": task.id}

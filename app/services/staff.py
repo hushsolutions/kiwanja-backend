@@ -49,7 +49,7 @@ class StaffService:
             return None
 
         # Update staff attributes
-        for field, value in staff_data.dict(exclude_unset=True).items():
+        for field, value in staff_data.model_dump(exclude_unset=True).items():
             setattr(db_staff, field, value)
 
         await db.commit()
