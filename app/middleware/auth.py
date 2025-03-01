@@ -23,7 +23,7 @@ oauth2_scheme = OAuth2PasswordBearer(
 )
 
 
-async def get_current_user(
+def get_current_user(
     security_scopes: SecurityScopes,
     db: Session = Depends(get_db),
     token: str = Depends(oauth2_scheme)
@@ -62,7 +62,7 @@ async def get_current_user(
                 raise permissions_exception
 
         # Get user from database
-        user = await db.query(User).filter(User.id == token_data.user_id).first()
+        user = db.query(User).filter(User.id == token_data.user_id).first()
         if user is None:
             raise credentials_exception
 

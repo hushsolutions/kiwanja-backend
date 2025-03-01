@@ -2,7 +2,7 @@ from geoalchemy2 import Geography
 from sqlalchemy import Column, String, ForeignKey, Enum as SQLAEnum
 from sqlalchemy.orm import relationship
 from app.models.base import BaseModel
-
+from app.models.attendance import Attendance
 
 class Staff(BaseModel):
     __tablename__ = "staffs"

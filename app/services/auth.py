@@ -5,6 +5,7 @@ from passlib.context import CryptContext
 from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.models.user import User
+from app.models.staff import Staff
 from app.schemas.auth import TokenData, UserCreate, UserLogin
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
@@ -58,8 +59,8 @@ class AuthService:
             raise JWTError
 
     @staticmethod
-    async def authenticate_user(db: Session, email: str, password: str) -> Optional[User]:
-        user: User = await db.query(User).filter(User.email == email).first()
+    def authenticate_user(db: Session, email: str, password: str) -> Optional[User]:
+        user: User = db.query(User).filter(User.email == email).first()
         if not user:
             return None
         if not AuthService.verify_password(password, user.hashed_password):
@@ -67,26 +68,32 @@ class AuthService:
         return user
 
     @staticmethod
-    async def create_user(db: Session, user_create: UserCreate) -> User:
+    def create_user(db: Session, user_create: UserCreate) -> User:
         if user_create.password != user_create.confirm_password:
             raise ValueError("Passwords do not match")
-
+        
         # Check if user exists
-        existing_user = await db.query(User).filter(User.email == user_create.email).first()
+        existing_user = db.query(User).filter(User.email == user_create.email).first()
         if existing_user:
             raise ValueError("Email already registered")
-
-        # Create new user
+        
         db_user = User(
             email=user_create.email,
-            hashed_password=AuthService.get_password_hash(
-                user_create.password),
+            hashed_password=AuthService.get_password_hash(user_create.password),
             full_name=user_create.full_name,
-            role=user_create.role,
-            department=user_create.department,
-            contact_info=user_create.contact_info
+            role=user_create.role
         )
         db.add(db_user)
-        await db.commit()
-        await db.refresh(db_user)
+        db.commit()
+        db.refresh(db_user)
+        
+        if hasattr(user_create, 'department') or hasattr(user_create, 'contact_info'):
+            staff = Staff(
+                user_id=db_user.id,
+                department=getattr(user_create, 'department', None),
+                contact_info=getattr(user_create, 'contact_info', None)
+            )
+            db.add(staff)
+            db.commit()
+        
         return db_user

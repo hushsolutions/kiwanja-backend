@@ -16,7 +16,7 @@ from app.models.notification import Notification
 from app.models.staff import Staff
 from app.models.analytics import AnalyticsSnapshot, Report, PerformanceMetric
 
-# from app.models.attendance import Attendance
+from app.models.attendance import Attendance
 
 load_dotenv()
 

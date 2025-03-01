@@ -32,8 +32,8 @@ class TaskAssignment(BaseModel):
 
     # Relationships
     task = relationship("Task", back_populates="assignees")
-    user = relationship("User", foreign_keys=[user_id])
-    assigner = relationship("User", foreign_keys=[assigned_by])
+    user = relationship("User", foreign_keys=[user_id], back_populates="assigned_tasks")
+    assigner = relationship("User", foreign_keys=[assigned_by], back_populates="assigned_tasks_as_assigner")
 
 
 class TaskComment(BaseModel):

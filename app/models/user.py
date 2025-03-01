@@ -16,5 +16,16 @@ class User(BaseModel):
 
     # Relationships
     staff_profile = relationship("Staff", back_populates="user", uselist=False)
+    location_points = relationship("LocationPoint", back_populates="user")
+    notifications = relationship("Notification", back_populates="user")
     managed_projects = relationship("Project", back_populates="manager")
-    assigned_tasks = relationship("TaskAssignment", back_populates="user")
+    assigned_tasks = relationship(
+        "TaskAssignment",
+        back_populates="user",
+        foreign_keys="TaskAssignment.user_id"
+    )
+    assigned_tasks_as_assigner = relationship(
+    "TaskAssignment", 
+    back_populates="assigner", 
+    foreign_keys="TaskAssignment.assigned_by"
+    )

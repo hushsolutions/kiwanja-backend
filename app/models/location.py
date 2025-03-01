@@ -1,8 +1,10 @@
-from sqlalchemy import Column, Float, Integer, Boolean, ForeignKey, Enum as SQLEnum, JSON, String
+from sqlalchemy import Column, Float, Integer, Boolean, ForeignKey, Enum as SQLEnum, JSON, String, DateTime
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import relationship
 import enum
 from .base import BaseModel
+from datetime import datetime
+from geoalchemy2 import Geography
 
 
 class LocationAccuracy(str, enum.Enum):
@@ -67,3 +69,14 @@ class Geofence(BaseModel):
 
     # Relationships
     project = relationship("Project", back_populates="geofences")
+
+
+class LocationHistory(BaseModel):
+    __tablename__ = "location_history"
+
+    staff_id = Column(UUID(as_uuid=True), ForeignKey("staffs.id"), nullable=False)
+    timestamp = Column(DateTime, default=datetime.utcnow)
+    location = Column(Geography('POINT', srid=4326), nullable=False)
+    
+    # Relationships
+    staff = relationship("Staff", back_populates="location_history")
