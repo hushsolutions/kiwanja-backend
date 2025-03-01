@@ -1,219 +1,187 @@
 from typing import List, Optional, Tuple
-from uuid import UUID
-from sqlalchemy.orm import Session
-from sqlalchemy import or_
-from app.models.project import Project, ProjectMember
-from app.models.user import User
-from app.models.task import Task
-from app.schemas.project import (
-    ProjectCreate, ProjectUpdate, ProjectFilters,
-    ProjectMemberCreate, ProjectMemberUpdate
-)
+from sqlalchemy import select, func, and_, or_
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
+from sqlalchemy.sql import text
 
+from app.models.project import Project
+from app.models.user import User
+from app.schemas.project import ProjectCreate, ProjectUpdate, ProjectFilters
 
 class ProjectService:
     @staticmethod
-    async def create_project(db: Session, project_data: ProjectCreate) -> Project:
-        # Create project
+    def create_project(db: AsyncSession, project_data: ProjectCreate, user_id: str) -> Project:
+        """Create a new project"""
         db_project = Project(
             name=project_data.name,
             description=project_data.description,
             status=project_data.status,
             priority=project_data.priority,
+            location=project_data.location,
             start_date=project_data.start_date,
             end_date=project_data.end_date,
-            location=project_data.location,
-            manager_id=project_data.manager_id
+            manager_id=user_id,
         )
         db.add(db_project)
-        await db.flush()  # Get the project ID without committing
-
-        # Add manager as project member
-        manager_member = ProjectMember(
-            project_id=db_project.id,
-            user_id=project_data.manager_id,
-            role="manager"
-        )
-        db.add(manager_member)
-
-        # Add other members if provided
-        if project_data.members:
-            for user_id in project_data.members:
-                if user_id != project_data.manager_id:  # Skip if already added as manager
-                    member = ProjectMember(
-                        project_id=db_project.id,
-                        user_id=user_id,
-                        role="member"
-                    )
-                    db.add(member)
-
-        await db.commit()
-        await db.refresh(db_project)
+        db.commit()
+        db.refresh(db_project)
         return db_project
 
     @staticmethod
-    async def update_project(
-        db: Session,
-        project_id: UUID,
-        project_data: ProjectUpdate
+    def get_project(db: AsyncSession, project_id: str) -> Optional[Project]:
+        """Get a project by ID"""
+        stmt = select(Project).where(Project.id == project_id).options(
+            selectinload(Project.members)
+        )
+        result = db.execute(stmt)
+        return result.scalars().first()
+
+    @staticmethod
+    def update_project(
+        db: AsyncSession, project_id: str, project_data: ProjectUpdate
     ) -> Optional[Project]:
-        db_project = await db.query(Project).filter(Project.id == project_id).first()
+        """Update a project"""
+        stmt = select(Project).where(Project.id == project_id)
+        result = db.execute(stmt)
+        db_project = result.scalars().first()
+        
         if not db_project:
             return None
-
+            
         # Update project attributes
-        for field, value in project_data.model_dump(exclude_unset=True).items():
-            setattr(db_project, field, value)
-
-        await db.commit()
-        await db.refresh(db_project)
+        update_data = project_data.dict(exclude_unset=True)
+        for key, value in update_data.items():
+            setattr(db_project, key, value)
+            
+        db.commit()
+        db.refresh(db_project)
         return db_project
 
     @staticmethod
-    async def delete_project(db: Session, project_id: UUID) -> bool:
-        db_project = await db.query(Project).filter(Project.id == project_id).first()
+    async def delete_project(db: AsyncSession, project_id: str) -> bool:
+        """Delete a project"""
+        stmt = select(Project).where(Project.id == project_id)
+        result = await db.execute(stmt)
+        db_project = result.scalars().first()
+        
         if not db_project:
             return False
-
+            
         await db.delete(db_project)
         await db.commit()
         return True
 
     @staticmethod
-    async def get_project(db: Session, project_id: UUID) -> Optional[Project]:
-        return await db.query(Project).filter(Project.id == project_id).first()
+    async def add_member(
+        db: AsyncSession, project_id: str, user_id: str
+    ) -> Optional[Project]:
+        """Add a member to a project"""
+        # Get project
+        project_stmt = select(Project).where(Project.id == project_id).options(
+            selectinload(Project.members)
+        )
+        project_result = await db.execute(project_stmt)
+        project = project_result.scalars().first()
+        
+        if not project:
+            return None
+            
+        # Get user
+        user_stmt = select(User).where(User.id == user_id)
+        user_result = await db.execute(user_stmt)
+        user = user_result.scalars().first()
+        
+        if not user:
+            return None
+            
+        # Add member if not already in project
+        if user not in project.members:
+            project.members.append(user)
+            await db.commit()
+            await db.refresh(project)
+            
+        return project
 
     @staticmethod
-    async def get_projects(
-        db: Session,
-        filters: ProjectFilters,
-        skip: int = 0,
+    async def remove_member(
+        db: AsyncSession, project_id: str, user_id: str
+    ) -> Optional[Project]:
+        """Remove a member from a project"""
+        # Get project
+        project_stmt = select(Project).where(Project.id == project_id).options(
+            selectinload(Project.members)
+        )
+        project_result = await db.execute(project_stmt)
+        project = project_result.scalars().first()
+        
+        if not project:
+            return None
+            
+        # Find the user in members
+        for member in project.members:
+            if member.id == user_id:
+                project.members.remove(member)
+                await db.commit()
+                await db.refresh(project)
+                break
+                
+        return project
+
+    @staticmethod
+    def get_projects(
+        db: AsyncSession, 
+        filters: ProjectFilters, 
+        skip: int = 0, 
         limit: int = 100
     ) -> Tuple[List[Project], int]:
-        query = db.query(Project)
-
-        # Apply filters
+        """Get projects with optional filtering"""
+        # Build filter conditions
+        conditions = []
+        
+        if filters.status:
+            conditions.append(Project.status == filters.status)
+            
+        if filters.priority:
+            conditions.append(Project.priority == filters.priority)
+            
         if filters.search:
             search = f"%{filters.search}%"
-            query = query.filter(
+            conditions.append(
                 or_(
                     Project.name.ilike(search),
                     Project.description.ilike(search)
                 )
             )
-        if filters.status:
-            query = query.filter(Project.status == filters.status)
-        if filters.priority:
-            query = query.filter(Project.priority == filters.priority)
-        if filters.start_date:
-            query = query.filter(Project.start_date >= filters.start_date)
-        if filters.end_date:
-            query = query.filter(Project.end_date <= filters.end_date)
-        if filters.manager_id:
-            query = query.filter(Project.manager_id == filters.manager_id)
-
-        # Get total count for pagination
-        total = await query.count()
-
-        # Apply pagination
-        query = query.offset(skip).limit(limit)
-
-        return await query.all(), total
-
-    @staticmethod
-    async def add_project_member(
-        db: Session,
-        project_id: UUID,
-        member_data: ProjectMemberCreate
-    ) -> Optional[ProjectMember]:
-        # Check if project exists
-        project = await db.query(Project).filter(Project.id == project_id).first()
-        if not project:
-            return None
-
-        # Check if member already exists
-        existing_member = await db.query(ProjectMember).filter(
-            ProjectMember.project_id == project_id,
-            ProjectMember.user_id == member_data.user_id
-        ).first()
-        if existing_member:
-            return None
-
-        # Create new member
-        db_member = ProjectMember(
-            project_id=project_id,
-            user_id=member_data.user_id,
-            role=member_data.role
+        
+        # Determine sort order
+        sort_by = filters.sort_by or "created_at"
+        if sort_by == "name":
+            order_by = Project.name
+        elif sort_by == "end_date":
+            order_by = Project.end_date
+        else:  # default to created_at
+            order_by = Project.created_at.desc()
+        
+        # Combine conditions
+        filter_condition = and_(*conditions) if conditions else True
+        
+        # Execute total count first - without using await in a method that returns non-awaitable
+        count_stmt = select(func.count(Project.id)).where(filter_condition)
+        count_result = db.execute(count_stmt)
+        total = count_result.scalar()
+        
+        # Build main query with pagination
+        query = (
+            select(Project)
+            .options(selectinload(Project.members))
+            .where(filter_condition)
+            .order_by(order_by)
+            .offset(skip)
+            .limit(limit)
         )
-        db.add(db_member)
-        await db.commit()
-        await db.refresh(db_member)
-        return db_member
-
-    @staticmethod
-    async def update_project_member(
-        db: Session,
-        project_id: UUID,
-        user_id: UUID,
-        member_data: ProjectMemberUpdate
-    ) -> Optional[ProjectMember]:
-        db_member: ProjectMember = await db.query(ProjectMember).filter(
-            ProjectMember.project_id == project_id,
-            ProjectMember.user_id == user_id
-        ).first()
-
-        if not db_member:
-            return None
-
-        db_member.role = member_data.role
-        await db.commit()
-        await db.refresh(db_member)
-        return db_member
-
-    @staticmethod
-    async def remove_project_member(
-        db: Session,
-        project_id: UUID,
-        user_id: UUID
-    ) -> bool:
-        db_member = await db.query(ProjectMember).filter(
-            ProjectMember.project_id == project_id,
-            ProjectMember.user_id == user_id
-        ).first()
-
-        if not db_member:
-            return False
-
-        await db.delete(db_member)
-        await db.commit()
-        return True
-
-    @staticmethod
-    async def get_project_members(
-        db: Session,
-        project_id: UUID
-    ) -> List[ProjectMember]:
-        return await db.query(ProjectMember).filter(
-            ProjectMember.project_id == project_id
-        ).all()
-
-    @staticmethod
-    async def update_project_progress(db: Session, project_id: UUID) -> None:
-        """Update project progress based on task completion"""
-        project: Project = await db.query(Project).filter(Project.id == project_id).first()
-        if not project:
-            return
-
-        # Get task statistics
-        tasks = await db.query(Task).filter(Task.project_id == project_id).all()
-        total_tasks = len(tasks)
-        if total_tasks == 0:
-            project.progress = 0
-            await db.commit()
-            return
-
-        completed_tasks = len(
-            [t for t in tasks if t.status == Task.status.completed])
-        progress = (completed_tasks / total_tasks) * 100
-        project.progress = progress
-        await db.commit()
+        
+        # Execute main query
+        result = db.execute(query)
+        projects = result.scalars().all()
+        
+        return projects, total

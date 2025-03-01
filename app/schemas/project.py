@@ -1,95 +1,99 @@
-from pydantic import BaseModel, Field
-from typing import Optional, List
-from datetime import date
-from enum import Enum
+from datetime import datetime
+from typing import List, Optional
+from pydantic import BaseModel, Field, validator
 from uuid import UUID
 
-
-class ProjectStatus(str, Enum):
-    ACTIVE = "active"
-    ON_HOLD = "on_hold"
-    COMPLETED = "completed"
-    DELAYED = "delayed"
-
-
-class ProjectPriority(str, Enum):
-    HIGH = "high"
-    MEDIUM = "medium"
-    LOW = "low"
-
-
-class ProjectMemberRole(str, Enum):
-    MANAGER = "manager"
-    MEMBER = "member"
-
-
+# Base Project schema
 class ProjectBase(BaseModel):
-    name: str = Field(..., min_length=1, max_length=255)
+    name: str
     description: Optional[str] = None
-    status: ProjectStatus = ProjectStatus.ACTIVE
-    priority: ProjectPriority = ProjectPriority.MEDIUM
-    start_date: date
-    end_date: date
+    status: str = "active"  # active, on_hold, completed, delayed
+    priority: str = "medium"  # high, medium, low
     location: Optional[str] = None
+    start_date: datetime
+    end_date: datetime
 
+    # Validate status
+    @validator('status')
+    def validate_status(cls, v):
+        allowed_statuses = ["active", "on_hold", "completed", "delayed"]
+        if v not in allowed_statuses:
+            raise ValueError(f"Status must be one of {', '.join(allowed_statuses)}")
+        return v
 
+    # Validate priority
+    @validator('priority')
+    def validate_priority(cls, v):
+        allowed_priorities = ["high", "medium", "low"]
+        if v not in allowed_priorities:
+            raise ValueError(f"Priority must be one of {', '.join(allowed_priorities)}")
+        return v
+
+# Schema for creating a Project
 class ProjectCreate(ProjectBase):
-    manager_id: UUID
-    members: Optional[List[UUID]] = []
+    pass
 
-
+# Schema for updating a Project
 class ProjectUpdate(BaseModel):
-    name: Optional[str] = Field(None, min_length=1, max_length=255)
+    name: Optional[str] = None
     description: Optional[str] = None
-    status: Optional[ProjectStatus] = None
-    priority: Optional[ProjectPriority] = None
-    progress: Optional[float] = Field(None, ge=0, le=100)
-    start_date: Optional[date] = None
-    end_date: Optional[date] = None
+    status: Optional[str] = None
+    priority: Optional[str] = None
     location: Optional[str] = None
+    progress: Optional[float] = Field(None, ge=0, le=100)
+    start_date: Optional[datetime] = None
+    end_date: Optional[datetime] = None
 
+    # Validate status if provided
+    @validator('status')
+    def validate_status(cls, v):
+        if v is not None:
+            allowed_statuses = ["active", "on_hold", "completed", "delayed"]
+            if v not in allowed_statuses:
+                raise ValueError(f"Status must be one of {', '.join(allowed_statuses)}")
+        return v
 
-class ProjectMemberCreate(BaseModel):
-    user_id: UUID
-    role: ProjectMemberRole = ProjectMemberRole.MEMBER
+    # Validate priority if provided
+    @validator('priority')
+    def validate_priority(cls, v):
+        if v is not None:
+            allowed_priorities = ["high", "medium", "low"]
+            if v not in allowed_priorities:
+                raise ValueError(f"Priority must be one of {', '.join(allowed_priorities)}")
+        return v
 
-
-class ProjectMemberUpdate(BaseModel):
-    role: ProjectMemberRole
-
-
-class ProjectMemberResponse(BaseModel):
+# Schema for user reference in projects
+class UserInProject(BaseModel):
     id: UUID
-    user_id: UUID
-    project_id: UUID
-    role: ProjectMemberRole
-    user_name: str  # Will be populated from user data
-    user_email: str  # Will be populated from user data
+    email: str
+    full_name: str
 
     class Config:
-        from_attributes = True
+        orm_mode = True
 
-
+# Schema for Project response
 class ProjectResponse(ProjectBase):
     id: UUID
-    progress: float = 0.0
+    progress: float = 0
     manager_id: UUID
-    created_at: str
-    updated_at: str
-    members: List[ProjectMemberResponse] = []
-    total_tasks: int = 0
-    completed_tasks: int = 0
+    members: List[UserInProject] = []
+    created_at: datetime
+    updated_at: datetime
 
     class Config:
-        from_attributes = True
+        orm_mode = True
 
-# For filtering and searching
+# Schema for Project List response
+class ProjectListResponse(BaseModel):
+    items: List[ProjectResponse]
+    total: int
+    skip: int
+    limit: int
 
-
+# Schema for project filtering parameters
 class ProjectFilters(BaseModel):
+    """Schema for project filtering parameters"""
+    status: Optional[str] = None
+    priority: Optional[str] = None
     search: Optional[str] = None
-    status: Optional[ProjectStatus] = None
-    priority: Optional[ProjectPriority] = None
-    start_date: Optional[date] = None
-    end_date: Optional[date] = None
-    manager_id: Optional[UUID] = None
+    sort_by: Optional[str] = "created_at"
