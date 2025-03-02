@@ -2,6 +2,7 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 from uuid import UUID
+from app.utils.response import PaginatedResponse
 
 from app.core.deps import get_db, get_pagination_params
 from app.middleware.auth import get_current_active_user, check_manager
@@ -33,8 +34,8 @@ async def create_task(
         )
 
 
-@router.get("/", response_model=List[TaskResponse])
-async def get_tasks(
+@router.get("/", response_model=PaginatedResponse[TaskResponse])
+def get_tasks(
     search: Optional[str] = None,
     status: Optional[str] = None,
     priority: Optional[str] = None,
@@ -55,7 +56,7 @@ async def get_tasks(
         project_id=project_id,
         assigned_to=assigned_to
     )
-    tasks, total = await TaskService.get_tasks(db, filters, skip, limit)
+    tasks, total = TaskService.get_tasks(db, filters, skip, limit)
     return {
         "items": tasks,
         "total": total,

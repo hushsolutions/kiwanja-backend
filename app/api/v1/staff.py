@@ -8,8 +8,8 @@ from app.core.deps import get_db, get_pagination_params
 from app.middleware.auth import get_current_active_user, check_manager
 from app.models.user import User
 from app.schemas.staff import (
-    LocationPoint, StaffCreate, StaffUpdate, StaffResponse,
-    StaffLocation, StaffFilters, AttendanceRecord
+    StaffStatus,LocationPoint, StaffCreate, StaffUpdate, StaffResponse,
+    StaffLocation, StaffFilters, AttendanceRecord, StaffListResponse
 )
 from app.services.staff import StaffService
 
@@ -33,33 +33,19 @@ async def create_staff_member(
         )
 
 
-@router.get("/", response_model=List[StaffResponse])
-async def get_staff_list(
+@router.get("/", response_model=StaffListResponse)
+def get_staff_list(
     search: Optional[str] = None,
-    status: Optional[str] = None,
+    status: Optional[StaffStatus] = None,
     department: Optional[str] = None,
     project_id: Optional[UUID] = None,
     location_radius: Optional[float] = None,
-    latitude: Optional[float] = None,
-    longitude: Optional[float] = None,
+    location_center: Optional[LocationPoint] = None,
     pagination: tuple[int, int] = Depends(get_pagination_params),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_active_user)
 ):
-    """Get all staff members with optional filtering."""
     skip, limit = pagination
-
-    # Build location filter if coordinates provided
-    location_center = None
-    if latitude is not None and longitude is not None:
-        location_center = LocationPoint(
-            latitude=latitude,
-            longitude=longitude,
-            accuracy=0,
-            accuracy_level="HIGH",
-            timestamp=datetime.now()
-        )
-
     filters = StaffFilters(
         search=search,
         status=status,
@@ -68,29 +54,45 @@ async def get_staff_list(
         location_radius=location_radius,
         location_center=location_center
     )
-
-    staff_members, total = await StaffService.get_staff_list(db, filters, skip, limit)
+    
+    staff_members, total = StaffService.get_staff_list(db, filters, skip, limit)
+    
+    # Return the data in the expected format
     return {
-        "items": staff_members,
+        "items": staff_members,  # Now each item has all the required fields
         "total": total,
-        "page": skip // limit + 1,
+        "page": skip // limit + 1 if limit else 1,
         "page_size": limit
     }
 
 
 @router.get("/{staff_id}", response_model=StaffResponse)
-async def get_staff_member(
+def get_staff_member(
     staff_id: UUID,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_active_user)
 ):
     """Get a specific staff member by ID."""
-    staff = await StaffService.get_staff(db, staff_id)
+    staff = StaffService.get_staff(db, staff_id)
     if not staff:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Staff member not found"
         )
+    staff = {
+                "id": staff.id,
+                "user_id": staff.user_id,
+                "status": staff.status,
+                "current_location": staff.current_location,
+                "department": staff.department,
+                "contact_info": staff.contact_info,
+                "created_at": staff.created_at,
+                "updated_at": staff.updated_at,
+                # Add the missing fields from related User model
+                "user_name": staff.user.full_name if staff.user else None,
+                "user_email": staff.user.email if staff.user else None,
+                "current_project": staff.project.name if hasattr(staff, 'project') and staff.project else None
+            }
     return staff
 
 
@@ -172,13 +174,13 @@ async def get_attendance_history(
 
 
 @router.get("/{staff_id}/stats")
-async def get_staff_statistics(
+def get_staff_statistics(
     staff_id: UUID,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_active_user)
 ):
     """Get comprehensive staff statistics."""
-    stats = await StaffService.get_staff_stats(db, staff_id)
+    stats = StaffService.get_staff_stats(db, staff_id)
     if not stats:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

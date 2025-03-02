@@ -99,7 +99,7 @@ class TaskService:
         return await db.query(Task).filter(Task.id == task_id).first()
 
     @staticmethod
-    async def get_tasks(
+    def get_tasks(
         db: Session,
         filters: TaskFilters,
         skip: int = 0,
@@ -130,12 +130,12 @@ class TaskService:
             )
 
         # Get total count for pagination
-        total = await query.count()
+        total = query.count()
 
         # Apply pagination
         query = query.offset(skip).limit(limit)
 
-        return await query.all(), total
+        return query.all(), total
 
     @staticmethod
     async def add_comment(

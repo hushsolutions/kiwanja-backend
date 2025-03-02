@@ -73,13 +73,18 @@ class StaffResponse(StaffBase):
     created_at: datetime
     updated_at: datetime
 
-    # Relations
     user_name: str
     user_email: str
     current_project: Optional[str] = None
 
     class Config:
-        from_attributes = True
+        from_attributes = True 
+
+class StaffListResponse(BaseModel):
+    items: List[StaffResponse]
+    total: int
+    page: int
+    page_size: int
 
 
 class StaffFilters(BaseModel):

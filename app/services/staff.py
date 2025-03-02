@@ -8,6 +8,7 @@ from app.models.project import ProjectMember
 from app.models.staff import Staff
 from app.models.task import Task, TaskAssignment
 from app.models.location import LocationPoint
+from app.models.attendance import Attendance
 from app.models.user import User
 from app.schemas.staff import (
     StaffCreate, StaffUpdate, StaffLocation,
@@ -57,57 +58,48 @@ class StaffService:
         return db_staff
 
     @staticmethod
-    async def get_staff(db: Session, staff_id: UUID) -> Optional[Staff]:
-        return await db.query(Staff).filter(Staff.id == staff_id).first()
+    def get_staff(db: Session, staff_id: UUID) -> Optional[Staff]:
+        return db.query(Staff).filter(Staff.id == staff_id).first()
 
     @staticmethod
-    async def get_staff_list(
-        db: Session,
-        filters: StaffFilters,
-        skip: int = 0,
-        limit: int = 100
-    ) -> Tuple[List[Staff], int]:
+    def get_staff_list(db: Session, filters: StaffFilters, skip: int = 0, limit: int = 100):
+        # Your existing query code...
         query = db.query(Staff)
-
-        # Apply filters
         if filters.search:
-            search = f"%{filters.search}%"
-            query = query.join(User).filter(
-                or_(
-                    User.full_name.ilike(search),
-                    User.email.ilike(search),
-                    Staff.department.ilike(search)
-                )
-            )
+            query = query.filter(Staff.user.full_name.ilike(f"%{filters.search}%"))
         if filters.status:
             query = query.filter(Staff.status == filters.status)
         if filters.department:
             query = query.filter(Staff.department == filters.department)
-        if filters.project_id:
-            query = query.join(ProjectMember).filter(
-                ProjectMember.project_id == filters.project_id,
-                ProjectMember.user_id == Staff.user_id
-            )
-
-        # Location-based filtering
-        if filters.location_center and filters.location_radius:
-            point = f'POINT({filters.location_center.longitude} {filters.location_center.latitude})'
-            query = query.filter(
-                func.ST_DWithin(
-                    Staff.current_location,
-                    func.ST_GeographyFromText(point),
-                    filters.location_radius
-                )
-            )
-
         # Get total count
-        total = await query.count()
+        total = query.count()
 
         # Apply pagination
         query = query.offset(skip).limit(limit)
+        staff_members = query.all()
 
-        return await query.all(), total
+        # Before returning, we need to transform the SQLAlchemy models to include the required fields
+        result = []
+        for staff in staff_members:
+            # Create a dictionary with all the fields from the SQLAlchemy model
+            staff_dict = {
+                "id": staff.id,
+                "user_id": staff.user_id,
+                "status": staff.status,
+                "current_location": staff.current_location,
+                "department": staff.department,
+                "contact_info": staff.contact_info,
+                "created_at": staff.created_at,
+                "updated_at": staff.updated_at,
+                # Add the missing fields from related User model
+                "user_name": staff.user.full_name if staff.user else None,
+                "user_email": staff.user.email if staff.user else None,
+                "current_project": staff.project.name if hasattr(staff, 'project') and staff.project else None
+            }
+            result.append(staff_dict)
 
+        return result, total
+  
     @staticmethod
     async def update_location(
         db: Session,
@@ -159,23 +151,23 @@ class StaffService:
         return db_attendance
 
     @staticmethod
-    async def get_staff_stats(db: Session, staff_id: UUID) -> dict:
+    def get_staff_stats(db: Session, staff_id: UUID) -> dict:
         """Get comprehensive staff statistics"""
-        db_staff = await db.query(Staff).filter(Staff.id == staff_id).first()
+        db_staff = db.query(Staff).filter(Staff.id == staff_id).first()
         if not db_staff:
             return None
 
         # Get task statistics
-        total_tasks = await db.query(TaskAssignment).filter(
+        total_tasks = db.query(TaskAssignment).filter(
             TaskAssignment.user_id == db_staff.user_id
         ).count()
 
-        completed_tasks = await db.query(TaskAssignment).join(Task).filter(
+        completed_tasks = db.query(TaskAssignment).join(Task).filter(
             TaskAssignment.user_id == db_staff.user_id,
             Task.status == "completed"
         ).count()
 
-        current_tasks = await db.query(TaskAssignment).join(Task).filter(
+        current_tasks = db.query(TaskAssignment).join(Task).filter(
             TaskAssignment.user_id == db_staff.user_id,
             Task.status.in_(["pending", "in_progress"])
         ).count()
@@ -183,9 +175,9 @@ class StaffService:
         # Get attendance statistics
         today = datetime.now().date()
         month_start = today.replace(day=1)
-        attendance_records = await db.query(AttendanceRecord).filter(
-            AttendanceRecord.staff_id == staff_id,
-            AttendanceRecord.date >= month_start
+        attendance_records = db.query(Attendance).filter(
+            Attendance.staff_id == staff_id,
+            Attendance.date >= month_start
         ).all()
 
         present_days = len(
@@ -214,3 +206,26 @@ class StaffService:
                 "last_active": db_staff.updated_at
             }
         }
+    
+    @staticmethod
+    async def get_attendance_history(db: Session, staff_id: UUID, start_date: Optional[datetime] = None, end_date: Optional[datetime] = None):
+        query = db.query(Attendance).filter(
+            Attendance.staff_id == staff_id
+        )
+        if start_date:
+            query = query.filter(Attendance.date >= start_date)
+        if end_date:
+            query = query.filter(Attendance.date <= end_date)
+        return query.all()
+    
+    @staticmethod
+    async def bulk_assign_staff(db: Session, project_id: UUID, staff_ids: List[UUID]):
+        # Get all staff members to be assigned
+        staff_members = db.query(Staff).filter(
+            Staff.project_id == project_id
+        ).all()
+        for staff in staff_members:
+            staff.project_id = project_id
+            db.commit()
+            db.refresh(staff)
+        return staff_members
