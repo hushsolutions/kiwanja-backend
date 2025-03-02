@@ -4,7 +4,6 @@ from datetime import datetime
 from enum import Enum
 from uuid import UUID
 
-
 class StaffStatus(str, Enum):
     ACTIVE = "active"
     INACTIVE = "inactive"
@@ -33,7 +32,10 @@ class StaffBase(BaseModel):
 
 
 class StaffCreate(StaffBase):
-    user_id: UUID
+    full_name: str
+    email: EmailStr
+    role: str
+    password: str = "Pass@123"
     project_id: Optional[UUID] = None
 
 

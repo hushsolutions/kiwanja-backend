@@ -147,22 +147,6 @@ async def get_staff_route(
     route = await LocationService.get_staff_route(db, staff_id, start_time, end_time)
     return route
 
-
-@router.get("/nearby")
-async def get_nearby_staff(
-    latitude: float,
-    longitude: float,
-    radius: float,
-    project_id: Optional[UUID] = None,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(check_roles(["admin", "project_manager"]))
-):
-    """Find staff members within a specific radius."""
-    staff = await LocationService.get_nearby_staff(
-        db, latitude, longitude, radius, project_id
-    )
-    return staff
-
 # Geofence Analytics
 
 

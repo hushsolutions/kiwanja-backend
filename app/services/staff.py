@@ -1,4 +1,5 @@
-from typing import List, Optional, Tuple
+import hashlib
+from typing import Dict, List, Optional, Tuple
 from datetime import datetime, timedelta
 from uuid import UUID
 from sqlalchemy.orm import Session
@@ -18,26 +19,37 @@ from app.schemas.staff import (
 
 class StaffService:
     @staticmethod
-    async def create_staff(db: Session, staff_data: StaffCreate) -> Staff:
-        # Check if staff already exists
-        existing_staff = await db.query(Staff).filter(
-            Staff.user_id == staff_data.user_id
-        ).first()
-        if existing_staff:
-            raise ValueError("Staff member already exists")
+    def create_staff(db: Session, staff_data: StaffCreate) -> Staff:
+        # check if user already exists
+        user = db.query(User).filter(User.email == staff_data.email).first()
+        if user:
+            raise ValueError("User already exists")
+        
+        # create user first
+        user = User(
+            email=staff_data.email,
+            full_name=staff_data.full_name,
+            hashed_password=hashlib.sha256(staff_data.password.encode()).hexdigest(),
+            role=staff_data.role
+        )
+        # dont save user to db yet
+        db.add(user)
+        db.flush()
 
-        # Create new staff member
-        db_staff = Staff(
-            user_id=staff_data.user_id,
+        # create staff
+        staff = Staff(
+            user_id=user.id,
             department=staff_data.department,
             contact_info=staff_data.contact_info,
             project_id=staff_data.project_id,
             status="active"
         )
-        db.add(db_staff)
-        await db.commit()
-        await db.refresh(db_staff)
-        return db_staff
+
+        db.add(staff)
+        db.commit()
+        db.refresh(staff)
+        return staff
+
 
     @staticmethod
     async def update_staff(
@@ -65,8 +77,8 @@ class StaffService:
     def get_staff_list(db: Session, filters: StaffFilters, skip: int = 0, limit: int = 100):
         # Your existing query code...
         query = db.query(Staff)
-        if filters.search:
-            query = query.filter(Staff.user.full_name.ilike(f"%{filters.search}%"))
+        # if filters.search:
+        #     query = query.filter(Staff.user.full_name.ilike(f"%{filters.search}%"))
         if filters.status:
             query = query.filter(Staff.status == filters.status)
         if filters.department:
@@ -229,3 +241,73 @@ class StaffService:
             db.commit()
             db.refresh(staff)
         return staff_members
+    
+    @staticmethod
+    def get_nearby_staff(
+        db: Session,
+        latitude: float,
+        longitude: float,
+        radius: float,  # in meters
+        project_id: Optional[UUID] = None
+    ) -> List[Dict]:
+        """Get staff members within a specific radius of a location."""
+        # Create a geography point from the latitude and longitude
+        point = f'POINT({longitude} {latitude})'
+        
+        # Build the query to find staff within the radius
+        query = db.query(Staff).filter(
+            Staff.current_location.isnot(None)
+        )
+        
+        # Apply ST_DWithin to filter by distance
+        query = query.filter(
+            func.ST_DWithin(
+                Staff.current_location,
+                func.ST_GeographyFromText(point),
+                radius
+            )
+        )
+        
+        # Filter by project if specified
+        if project_id:
+            query = query.filter(Staff.project_id == project_id)
+        
+        # Execute the query
+        staff_members = query.all()
+        
+        # Format the results
+        result = []
+        for staff in staff_members:
+            # Extract coordinates from geography point
+            # This is a simplified approach - in production, you'd use ST_AsGeoJSON or similar
+            coords = db.scalar(
+                func.ST_AsText(Staff.current_location).label('coords')
+            ).filter(Staff.id == staff.id)
+            
+            # Format as lat/lng (simplified parsing)
+            lat, lng = None, None
+            if coords and 'POINT' in coords:
+                coords = coords.replace('POINT(', '').replace(')', '')
+                lng, lat = map(float, coords.split())
+                
+            staff_dict = {
+                "id": str(staff.id),
+                "user_id": str(staff.user_id),
+                "name": staff.user.full_name if staff.user else "Unknown",
+                "status": staff.status,
+                "department": staff.department,
+                "location": {
+                    "latitude": lat,
+                    "longitude": lng
+                },
+                "distance": db.scalar(
+                    func.ST_Distance(
+                        Staff.current_location,
+                        func.ST_GeographyFromText(point)
+                    )
+                ).filter(Staff.id == staff.id),
+                "project_id": str(staff.project_id) if staff.project_id else None
+            }
+            result.append(staff_dict)
+            
+        return result

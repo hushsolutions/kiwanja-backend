@@ -8,7 +8,7 @@ from app.core.deps import get_db, get_pagination_params
 from app.middleware.auth import get_current_active_user, check_manager
 from app.models.user import User
 from app.schemas.staff import (
-    StaffStatus,LocationPoint, StaffCreate, StaffUpdate, StaffResponse,
+    StaffStatus, LocationPoint, StaffCreate, StaffUpdate, StaffResponse,
     StaffLocation, StaffFilters, AttendanceRecord, StaffListResponse
 )
 from app.services.staff import StaffService
@@ -17,14 +17,29 @@ router = APIRouter()
 
 
 @router.post("/", response_model=StaffResponse, status_code=status.HTTP_201_CREATED)
-async def create_staff_member(
+def create_staff_member(
     staff_data: StaffCreate,
     db: Session = Depends(get_db),
     current_user: User = Depends(check_manager)
 ):
     """Create a new staff member."""
     try:
-        staff = await StaffService.create_staff(db, staff_data)
+        # create
+        staff = StaffService.create_staff(db, staff_data)
+        # make staff fit the response model
+        staff = {
+            "id": staff.id,
+            "user_id": staff.user_id,
+            "status": staff.status,
+            "current_location": staff.current_location,
+            "department": staff.department,
+            "contact_info": staff.contact_info,
+            "created_at": staff.created_at,
+            "updated_at": staff.updated_at,
+            "user_name": staff.user.full_name,
+            "user_email": staff.user.email,
+            "current_project": staff.project.name
+        }
         return staff
     except ValueError as e:
         raise HTTPException(
@@ -59,12 +74,31 @@ def get_staff_list(
     
     # Return the data in the expected format
     return {
-        "items": staff_members,  # Now each item has all the required fields
+        "items": staff_members,
         "total": total,
         "page": skip // limit + 1 if limit else 1,
         "page_size": limit
     }
 
+@router.get("/nearby")
+def get_nearby_staff(
+    latitude: float = Query(..., ge=-90, le=90),
+    longitude: float = Query(..., ge=-180, le=180),
+    radius: float = Query(..., gt=0),  # in meters
+    project_id: Optional[UUID] = None,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(check_manager)
+):
+    """Get staff members within a specific radius of a location."""
+    nearby_staff = StaffService.get_nearby_staff(
+        db,
+        latitude,
+        longitude,
+        radius,
+        project_id
+    )
+    print(nearby_staff, "nearby_staff") 
+    return nearby_staff
 
 @router.get("/{staff_id}", response_model=StaffResponse)
 def get_staff_member(
@@ -197,25 +231,5 @@ async def bulk_assign_staff(
     current_user: User = Depends(check_manager)
 ):
     """Assign multiple staff members to a project."""
-    results = await StaffService.bulk_assign_staff(db, project_id, staff_ids)  # potential bug
+    results = await StaffService.bulk_assign_staff(db, project_id, staff_ids)
     return results
-
-
-@router.get("/nearby")
-async def get_nearby_staff(
-    latitude: float = Query(..., ge=-90, le=90),
-    longitude: float = Query(..., ge=-180, le=180),
-    radius: float = Query(..., gt=0),  # in meters
-    project_id: Optional[UUID] = None,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(check_manager)
-):
-    """Get staff members within a specific radius of a location."""
-    nearby_staff = await StaffService.get_nearby_staff(
-        db,
-        latitude,
-        longitude,
-        radius,
-        project_id
-    )  # potetial bug
-    return nearby_staff
