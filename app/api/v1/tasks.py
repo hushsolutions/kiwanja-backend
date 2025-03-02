@@ -18,20 +18,28 @@ router = APIRouter()
 
 
 @router.post("/", response_model=TaskResponse, status_code=status.HTTP_201_CREATED)
-async def create_task(
+def create_task(
     task_data: TaskCreate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_active_user)
+    current_user: User = Depends(check_manager)
 ):
     """Create a new task."""
     try:
-        task = await TaskService.create_task(db, task_data)
-        return task
+        task = TaskService.create_task(db, task_data, current_user.id)
+        
+        # Convert datetime fields to ISO string before returning
+        task_dict = task.__dict__
+        task_dict["created_at"] = task.created_at.isoformat()
+        task_dict["updated_at"] = task.updated_at.isoformat()
+        
+        return task_dict
+
     except ValueError as e:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=str(e)
         )
+
 
 
 @router.get("/", response_model=PaginatedResponse[TaskResponse])

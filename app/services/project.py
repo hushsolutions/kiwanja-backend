@@ -7,6 +7,7 @@ from sqlalchemy.sql import text
 from app.models.project import Project
 from app.models.user import User
 from app.schemas.project import ProjectCreate, ProjectUpdate, ProjectFilters
+from app.models.task import Task
 
 class ProjectService:
     @staticmethod
@@ -185,3 +186,26 @@ class ProjectService:
         projects = result.scalars().all()
         
         return projects, total
+    
+    @staticmethod
+    def update_project_progress(db: AsyncSession, project_id: str) -> None:
+        """Update the progress of a project"""
+        stmt = select(Project).where(Project.id == project_id)
+        result = db.execute(stmt)
+        project = result.scalars().first()
+
+        if not project:
+            return
+
+        # get all tasks for the project
+        tasks = db.query(Task).filter(Task.project_id == project_id).all()
+
+        # calculate the progress of the project
+        total_tasks = len(tasks)
+        completed_tasks = sum(1 for task in tasks if task.status == "completed")
+        progress = 0 if total_tasks == 0 else (completed_tasks / total_tasks) * 100
+
+        # update the project progress   
+        project.progress = progress
+        db.commit()
+        db.refresh(project)

@@ -3,6 +3,7 @@ from typing import Optional, List
 from datetime import date
 from enum import Enum
 from uuid import UUID
+from datetime import datetime
 
 
 class TaskStatus(str, Enum):
@@ -67,6 +68,8 @@ class TaskAssigneeResponse(BaseModel):
 
     class Config:
         from_attributes = True
+        json_encoders = {datetime: lambda v: v.isoformat()} 
+
 
 
 class TaskResponse(TaskBase):
@@ -79,6 +82,7 @@ class TaskResponse(TaskBase):
 
     class Config:
         from_attributes = True
+        json_encoders = {datetime: lambda v: v.isoformat()} 
 
 # For filtering and searching
 

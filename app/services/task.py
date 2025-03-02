@@ -6,11 +6,18 @@ from sqlalchemy import or_
 from app.models.task import Task, TaskAssignment, TaskComment
 from app.schemas.task import TaskCreate, TaskUpdate, TaskFilters, TaskCommentCreate
 from app.services.project import ProjectService
+from app.models.user import User
 
 
 class TaskService:
     @staticmethod
-    async def create_task(db: Session, task_data: TaskCreate) -> Task:
+    def create_task(db: Session, task_data: TaskCreate, assigned_by: UUID) -> Task:
+        # get users from db
+        users = db.query(User).filter(User.id.in_(task_data.assigned_to)).all()
+
+        # user instance of assigned_by
+        assigned_by_user = db.query(User).filter(User.id == assigned_by).first()
+
         # Create task
         db_task = Task(
             title=task_data.title,
@@ -21,21 +28,22 @@ class TaskService:
             project_id=task_data.project_id
         )
         db.add(db_task)
-        await db.flush()  # Get the task ID without committing
+        db.flush()  # Get the task ID without committing
 
         # Assign users to task
-        for user_id in task_data.assigned_to:
+        for user in users:
             assignment = TaskAssignment(
                 task_id=db_task.id,
-                user_id=user_id
+                user_id=user.id,
+                assigned_by=assigned_by_user.id
             )
             db.add(assignment)
 
-        await db.commit()
-        await db.refresh(db_task)
+        db.commit()
+        db.refresh(db_task)
 
         # Update project progress after task creation
-        await ProjectService.update_project_progress(db, task_data.project_id)
+        ProjectService.update_project_progress(db, task_data.project_id)
 
         return db_task
 
