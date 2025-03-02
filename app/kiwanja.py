@@ -8,7 +8,7 @@ from app.api.v1 import (
     auth, projects, tasks, staff, location,
     analytics, notification, import_export
 )
-from app.api.v1.websockets import task
+from app.api.v1.websockets import task, location as location_ws
 
 # Create FastAPI app
 app = FastAPI(
@@ -47,6 +47,7 @@ app.include_router(import_export.router,
 
 # Include WebSocket routers
 app.include_router(task.router, tags=["websockets"])
+app.include_router(location_ws.router, tags=["websockets"])
 # Include other WebSocket routers
 
 # Global exception handler
