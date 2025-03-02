@@ -75,14 +75,21 @@ class TaskAssigneeResponse(BaseModel):
 class TaskResponse(TaskBase):
     id: UUID
     project_id: UUID
-    created_at: str
-    updated_at: str
+    created_at: str = None
+    updated_at: str = None
     assignees: List[TaskAssigneeResponse] = []
     comments: List[TaskCommentResponse] = []
 
     class Config:
         from_attributes = True
-        json_encoders = {datetime: lambda v: v.isoformat()} 
+        populate_by_name = True  # This helps with aliased fields
+        alias_generator = lambda field_name: field_name + "_str" if field_name in ["created_at", "updated_at"] else field_name
+        
+        # Add JSON serializers for complex types
+        json_encoders = {
+            UUID: lambda v: str(v),
+            datetime: lambda v: v.isoformat() if v else None
+        }
 
 # For filtering and searching
 

@@ -1,13 +1,12 @@
 from datetime import datetime
 from typing import List, Optional, Tuple
 from uuid import UUID
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 from sqlalchemy import or_
 from app.models.task import Task, TaskAssignment, TaskComment
 from app.schemas.task import TaskCreate, TaskUpdate, TaskFilters, TaskCommentCreate
 from app.services.project import ProjectService
 from app.models.user import User
-
 
 class TaskService:
     @staticmethod
@@ -113,7 +112,10 @@ class TaskService:
         skip: int = 0,
         limit: int = 100
     ) -> Tuple[List[Task], int]:
-        query = db.query(Task)
+        # Start with a base query that joins the assignees and task comments
+        query = db.query(Task).\
+            options(joinedload(Task.assignees).joinedload(TaskAssignment.user)).\
+            options(joinedload(Task.comments).joinedload(TaskComment.user))
 
         # Apply filters
         if filters.search:
@@ -143,7 +145,15 @@ class TaskService:
         # Apply pagination
         query = query.offset(skip).limit(limit)
 
-        return query.all(), total
+        # Execute and get the tasks with their relationships loaded
+        tasks = query.all()
+        
+        # Format the datetime fields to ISO format strings
+        for task in tasks:
+            task.created_at_str = task.created_at.isoformat() if task.created_at else None
+            task.updated_at_str = task.updated_at.isoformat() if task.updated_at else None
+        
+        return tasks, total
 
     @staticmethod
     async def add_comment(
