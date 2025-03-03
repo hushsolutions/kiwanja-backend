@@ -82,19 +82,19 @@ class AnalyticsService:
         )
 
     @staticmethod
-    async def get_location_metrics(
+    def get_location_metrics(
         db: Session,
         start_date: Optional[date] = None,
         end_date: Optional[date] = None
     ) -> LocationMetrics:
         # Get active sites
         site_query = db.query(Project).filter(Project.status == "active")
-        active_sites = await site_query.count()
+        active_sites = site_query.count()
 
         # Get staff in field
         staff_query = db.query(Staff).filter(
             Staff.current_location.isnot(None))
-        staff_in_field = await staff_query.count()
+        staff_in_field = staff_query.count()
 
         # Get geofence data
         geofence_query = db.query(func.count(LocationPoint.id)).filter(
@@ -107,7 +107,7 @@ class AnalyticsService:
             geofence_query = geofence_query.filter(
                 LocationPoint.timestamp <= end_date)
 
-        violations = await geofence_query.scalar() or 0
+        violations = geofence_query.scalar() or 0
 
         return LocationMetrics(
             total_sites=0,  # Get from project locations

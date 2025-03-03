@@ -37,13 +37,13 @@ async def get_staff_metrics(
 
 
 @router.get("/locations/metrics", response_model=LocationMetrics)
-async def get_location_metrics(
+def get_location_metrics(
     start_date: Optional[date] = None,
     end_date: Optional[date] = None,
     db: Session = Depends(get_db),
     _: bool = Depends(check_roles(["admin", "project_manager"]))
 ):
-    return await AnalyticsService.get_location_metrics(db, start_date, end_date)
+    return AnalyticsService.get_location_metrics(db, start_date, end_date)
 
 
 @router.get("/performance/metrics", response_model=PerformanceMetrics)
