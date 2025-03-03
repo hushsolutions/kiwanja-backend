@@ -56,7 +56,7 @@ async def create_geofence(
 
 
 @router.get("/geofences", response_model=List[GeofenceResponse])
-async def list_geofences(
+def list_geofences(
     project_id: Optional[UUID] = None,
     type: Optional[str] = None,
     active_only: bool = True,
@@ -68,7 +68,7 @@ async def list_geofences(
     skip, limit = pagination
     filters = GeofenceFilters(project_id=project_id,
                               type=type, active_only=active_only)
-    geofences = await LocationService.get_geofences(db, filters, skip, limit)
+    geofences = LocationService.get_geofences(db, filters, skip, limit)
     return geofences
 
 

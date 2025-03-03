@@ -47,7 +47,7 @@ app.include_router(import_export.router,
 
 # Include WebSocket routers
 app.include_router(task.router, tags=["websockets"])
-app.include_router(location_ws.router, tags=["websockets"])
+app.include_router(location_ws.router, prefix=f"{settings.API_V1_STR}", tags=["websockets"])
 # Include other WebSocket routers
 
 # Global exception handler

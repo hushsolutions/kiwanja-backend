@@ -42,8 +42,9 @@ async def map_viewer_websocket(
     
     try:
         # Get initial staff locations
-        initial_locations = await location_manager.get_initial_staff_locations(db, filters)
-        await location_manager.broadcast_initial_locations(viewer_id, initial_locations)
+        initial_locations = location_manager.get_initial_staff_locations(db, filters)
+        location_manager.broadcast_initial_locations(viewer_id, initial_locations)
+
         
         # Listen for filter updates from the client
         while True:

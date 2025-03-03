@@ -256,7 +256,7 @@ class LocationService:
         return await db.query(Geofence).filter(Geofence.id == geofence_id).first()
 
     @staticmethod
-    async def get_geofences(db: Session, filters: GeofenceFilters, skip: int = 0, limit: int = 100):
+    def get_geofences(db: Session, filters: GeofenceFilters, skip: int = 0, limit: int = 100):
         query = db.query(Geofence)
         # Apply filters
         if filters.project_id:
@@ -266,7 +266,7 @@ class LocationService:
         if filters.active_only:
             query = query.filter(Geofence.is_active == True)
         # Return paginated results
-        return await query.offset(skip).limit(limit).all()
+        return query.offset(skip).limit(limit).all()
         
     @staticmethod
     async def update_geofence(db: Session, geofence_id: UUID, geofence_data: GeofenceUpdate):
