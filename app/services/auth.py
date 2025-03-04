@@ -4,7 +4,7 @@ from jose import JWTError, jwt
 from passlib.context import CryptContext
 from sqlalchemy.orm import Session
 from app.core.config import settings
-from app.models.user import User
+from app.models.profile import User
 from app.models.staff import Staff
 from app.schemas.auth import TokenData, UserCreate, UserLogin
 

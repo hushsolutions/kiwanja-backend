@@ -5,7 +5,7 @@ from sqlalchemy.orm import selectinload
 from sqlalchemy.sql import text
 
 from app.models.project import Project
-from app.models.user import User
+from app.models.profile import User
 from app.schemas.project import ProjectCreate, ProjectUpdate, ProjectFilters
 from app.models.task import Task
 

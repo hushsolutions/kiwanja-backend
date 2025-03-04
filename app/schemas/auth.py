@@ -62,6 +62,6 @@ class Token(BaseModel):
 
 
 class TokenData(BaseModel):
-    user_id: str
+    staff_id: str
     role: UserRole
         

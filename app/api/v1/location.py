@@ -6,7 +6,7 @@ from datetime import datetime
 
 from app.core.deps import get_db, get_pagination_params
 from app.middleware.auth import get_current_active_user, check_roles
-from app.models.user import User
+from app.models.profile import User
 from app.schemas.location import (
     GeofenceCreate, GeofenceUpdate, LocationUpdate,
     GeofenceResponse, GeofenceFilters

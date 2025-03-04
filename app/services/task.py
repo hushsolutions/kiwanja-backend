@@ -6,7 +6,7 @@ from sqlalchemy import or_
 from app.models.task import Task, TaskAssignment, TaskComment
 from app.schemas.task import TaskCreate, TaskUpdate, TaskFilters, TaskCommentCreate
 from app.services.project import ProjectService
-from app.models.user import User
+from app.models.profile import User
 
 class TaskService:
     @staticmethod

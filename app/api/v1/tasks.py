@@ -6,7 +6,7 @@ from app.utils.response import PaginatedResponse
 
 from app.core.deps import get_db, get_pagination_params
 from app.middleware.auth import get_current_active_user, check_manager
-from app.models.user import User
+from app.models.profile import User
 from app.schemas.task import (
     TaskCreate, TaskUpdate, TaskResponse,
     TaskCommentCreate, TaskCommentResponse,

@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core.deps import get_db
 from app.middleware.auth import get_current_user
-from app.models.user import User
+from app.models.profile import User
 from app.schemas.auth import Token, UserCreate, UserResponse, UserLogin
 from app.services.auth import AuthService
 

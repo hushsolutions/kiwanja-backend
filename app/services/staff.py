@@ -10,7 +10,7 @@ from app.models.staff import Staff
 from app.models.task import Task, TaskAssignment
 from app.models.location import LocationPoint
 from app.models.attendance import Attendance
-from app.models.user import User
+from app.models.profile import User
 from app.schemas.staff import (
     StaffCreate, StaffUpdate, StaffLocation,
     StaffFilters, AttendanceRecord

@@ -6,7 +6,7 @@ from typing import Optional
 
 from app.core.deps import get_db
 from app.middleware.auth import check_roles
-from app.models.user import User
+from app.models.profile import User
 from app.services.bulk_import_export import BulkImportExportService
 from app.core.my_celery import celery_app
 

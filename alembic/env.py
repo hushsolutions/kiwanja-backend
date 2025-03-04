@@ -8,7 +8,7 @@ from dotenv import load_dotenv
 
 # Import all models here
 from app.models.base import Base
-from app.models.user import User
+from app.models.profile import User
 from app.models.location import LocationPoint, Geofence
 from app.models.project import Project
 from app.models.task import Task, TaskAssignment, TaskComment
