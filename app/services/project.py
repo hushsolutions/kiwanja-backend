@@ -5,13 +5,13 @@ from sqlalchemy.orm import selectinload
 from sqlalchemy.sql import text
 
 from app.models.project import Project
-from app.models.profile import User
+from app.models.staff import Staff
 from app.schemas.project import ProjectCreate, ProjectUpdate, ProjectFilters
 from app.models.task import Task
 
 class ProjectService:
     @staticmethod
-    def create_project(db: AsyncSession, project_data: ProjectCreate, user_id: str) -> Project:
+    def create_project(db: AsyncSession, project_data: ProjectCreate, staff: Staff) -> Project:
         """Create a new project"""
         db_project = Project(
             name=project_data.name,
@@ -21,9 +21,16 @@ class ProjectService:
             location=project_data.location,
             start_date=project_data.start_date,
             end_date=project_data.end_date,
-            manager_id=user_id,
         )
-        db.add(db_project)
+
+        try:
+            db.add(db_project)
+            db.flush()
+        except Exception as e:
+            db.rollback()
+            raise e
+
+        db_project.manager = staff
         db.commit()
         db.refresh(db_project)
         return db_project
@@ -32,7 +39,7 @@ class ProjectService:
     def get_project(db: AsyncSession, project_id: str) -> Optional[Project]:
         """Get a project by ID"""
         stmt = select(Project).where(Project.id == project_id).options(
-            selectinload(Project.members)
+            selectinload(Project.staffs)
         )
         result = db.execute(stmt)
         return result.scalars().first()
@@ -50,7 +57,7 @@ class ProjectService:
             return None
             
         # Update project attributes
-        update_data = project_data.dict(exclude_unset=True)
+        update_data = project_data.model_dump(exclude_unset=True)
         for key, value in update_data.items():
             setattr(db_project, key, value)
             
@@ -74,30 +81,20 @@ class ProjectService:
 
     @staticmethod
     async def add_member(
-        db: AsyncSession, project_id: str, user_id: str
+        db: AsyncSession, project: Project, staff_id: str
     ) -> Optional[Project]:
         """Add a member to a project"""
-        # Get project
-        project_stmt = select(Project).where(Project.id == project_id).options(
-            selectinload(Project.members)
-        )
-        project_result = await db.execute(project_stmt)
-        project = project_result.scalars().first()
+        # Get staff
+        staff_stmt = select(Staff).where(Staff.id == staff_id)
+        staff_result = await db.execute(staff_stmt)
+        staff = staff_result.scalars().first()
         
-        if not project:
+        if not staff:
             return None
             
-        # Get user
-        user_stmt = select(User).where(User.id == user_id)
-        user_result = await db.execute(user_stmt)
-        user = user_result.scalars().first()
-        
-        if not user:
-            return None
-            
-        # Add member if not already in project
-        if user not in project.members:
-            project.members.append(user)
+        # Add staff if not already in project
+        if staff not in project.staffs:
+            project.staffs.append(staff)
             await db.commit()
             await db.refresh(project)
             
@@ -105,23 +102,17 @@ class ProjectService:
 
     @staticmethod
     async def remove_member(
-        db: AsyncSession, project_id: str, user_id: str
+        db: AsyncSession, project: Project, staff_id: str
     ) -> Optional[Project]:
         """Remove a member from a project"""
-        # Get project
-        project_stmt = select(Project).where(Project.id == project_id).options(
-            selectinload(Project.members)
-        )
-        project_result = await db.execute(project_stmt)
-        project = project_result.scalars().first()
-        
-        if not project:
+        # check if the staff is in the project
+        if staff_id not in [staff.id for staff in project.staffs]:
             return None
-            
-        # Find the user in members
-        for member in project.members:
-            if member.id == user_id:
-                project.members.remove(member)
+        
+        # Find the staff in staffs
+        for staff in project.staffs:
+            if staff.id == staff_id:
+                project.staffs.remove(staff)
                 await db.commit()
                 await db.refresh(project)
                 break
@@ -131,14 +122,20 @@ class ProjectService:
     @staticmethod
     def get_projects(
         db: AsyncSession, 
+        current_staff: Staff,
         filters: ProjectFilters, 
         skip: int = 0, 
         limit: int = 100
     ) -> Tuple[List[Project], int]:
         """Get projects with optional filtering"""
+        project_ids = [project.id for project in current_staff.managed_projects]
+
         # Build filter conditions
         conditions = []
-        
+
+        if project_ids:
+            conditions.append(Project.id.in_(project_ids))
+
         if filters.status:
             conditions.append(Project.status == filters.status)
             
@@ -166,7 +163,7 @@ class ProjectService:
         # Combine conditions
         filter_condition = and_(*conditions) if conditions else True
         
-        # Execute total count first - without using await in a method that returns non-awaitable
+        # Execute total count first
         count_stmt = select(func.count(Project.id)).where(filter_condition)
         count_result = db.execute(count_stmt)
         total = count_result.scalar()
@@ -174,7 +171,7 @@ class ProjectService:
         # Build main query with pagination
         query = (
             select(Project)
-            .options(selectinload(Project.members))
+            .options(selectinload(Project.staffs))
             .where(filter_condition)
             .order_by(order_by)
             .offset(skip)
@@ -192,13 +189,13 @@ class ProjectService:
         """Update the progress of a project"""
         stmt = select(Project).where(Project.id == project_id)
         result = db.execute(stmt)
-        project = result.scalars().first()
+        project: Project = result.scalars().first()
 
         if not project:
             return
 
         # get all tasks for the project
-        tasks = db.query(Task).filter(Task.project_id == project_id).all()
+        tasks = project.tasks
 
         # calculate the progress of the project
         total_tasks = len(tasks)

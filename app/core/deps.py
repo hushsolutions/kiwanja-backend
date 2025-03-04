@@ -29,35 +29,7 @@ def get_db() -> Generator[Session, Any, None]:
         db.close()
 
 
-async def get_token_data(token: str = Depends(oauth2_scheme)) -> TokenData:
-    """
-    Dependency to decode and validate JWT token.
-    Returns TokenData if valid, raises HTTPException if not.
-    """
-    try:
-        payload = jwt.decode(
-            token,
-            settings.SECRET_KEY,
-            algorithms=[settings.ALGORITHM]
-        )
-        user_id: str = payload.get("sub")
-        role: str = payload.get("role")
-        if user_id is None:
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Could not validate credentials",
-                headers={"WWW-Authenticate": "Bearer"},
-            )
-        return TokenData(user_id=user_id, role=role)
-    except JWTError:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Could not validate credentials",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
-
 # Pagination dependency
-
 
 def get_pagination_params(page: int = 1, page_size: int = 10) -> tuple[int, int]:
     """
@@ -74,13 +46,21 @@ def get_pagination_params(page: int = 1, page_size: int = 10) -> tuple[int, int]
     skip = (page - 1) * page_size
     return skip, page_size
 
+#  create different pagination dependancies
+ten_items_per_page = Depends(get_pagination_params(page_size=10))
+twenty_items_per_page = Depends(get_pagination_params(page_size=20))
+fifty_items_per_page = Depends(get_pagination_params(page_size=50))
+hundred_items_per_page = Depends(get_pagination_params(page_size=100))
+
+
 # Example usage in routes:
 # @router.get("/items/")
 # async def get_items(
 #     db: Session = Depends(get_db),
 #     token_data: TokenData = Depends(get_token_data),
-#     pagination: tuple[int, int] = Depends(get_pagination_params)
+#     pagination: tuple[int, int] = Depends(hundred_items_per_page)
 # ):
 #     skip, limit = pagination
 #     items = db.query(Item).offset(skip).limit(limit).all()
 #     return items
+

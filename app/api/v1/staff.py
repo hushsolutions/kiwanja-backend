@@ -4,13 +4,14 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 from uuid import UUID
 
-from app.core.deps import get_db, get_pagination_params
-from app.middleware.auth import get_current_active_user, check_manager
+from app.core.deps import get_db, fifty_items_per_page
+from app.middleware.auth import require_project_manager, require_field_staff, get_current_active_staff
 from app.models.profile import User
 from app.schemas.staff import (
     StaffStatus, LocationPoint, StaffCreate, StaffUpdate, StaffResponse,
     StaffLocation, StaffFilters, AttendanceRecord, StaffListResponse
 )
+from app.models.project import Project
 from app.services.staff import StaffService
 
 router = APIRouter()
@@ -20,25 +21,30 @@ router = APIRouter()
 def create_staff_member(
     staff_data: StaffCreate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(check_manager)
+    is_project_manager: bool = Depends(require_project_manager),
+    current_staff: User = Depends(get_current_active_staff)
 ):
     """Create a new staff member."""
     try:
         # create
-        staff = StaffService.create_staff(db, staff_data)
+        staff = StaffService.create_staff(db, current_staff, staff_data)
+
+        # get the field_staff project
+        project = db.query(Project).filter(Project.id == staff.project_id).order_by(Project.created_at.desc()).first()
+
         # make staff fit the response model
         staff = {
             "id": staff.id,
-            "user_id": staff.user_id,
+            "user_id": staff.id,
             "status": staff.status,
             "current_location": staff.current_location,
             "department": staff.department,
-            "contact_info": staff.contact_info,
+            "contact_info": staff.profile.contact_info,
             "created_at": staff.created_at,
             "updated_at": staff.updated_at,
-            "user_name": staff.user.full_name,
-            "user_email": staff.user.email,
-            "current_project": staff.project.name
+            "user_name": staff.profile.full_name,
+            "user_email": staff.profile.email,
+            "current_project": project.name
         }
         return staff
     except ValueError as e:
@@ -56,10 +62,13 @@ def get_staff_list(
     project_id: Optional[UUID] = None,
     location_radius: Optional[float] = None,
     location_center: Optional[LocationPoint] = None,
-    pagination: tuple[int, int] = Depends(get_pagination_params),
+    pagination: tuple[int, int] = Depends(fifty_items_per_page),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_active_user)
+    is_project_manager: bool = Depends(require_project_manager),
+    current_staff: User = Depends(get_current_active_staff)
 ):
+    """Get a list of staff members."""
+    
     skip, limit = pagination
     filters = StaffFilters(
         search=search,
@@ -70,7 +79,7 @@ def get_staff_list(
         location_center=location_center
     )
     
-    staff_members, total = StaffService.get_staff_list(db, filters, skip, limit)
+    staff_members, total = StaffService.get_staff_list(db, current_staff, filters, skip, limit)
     
     # Return the data in the expected format
     return {
@@ -87,11 +96,13 @@ def get_nearby_staff(
     radius: float = Query(..., gt=0),  # in meters
     project_id: Optional[UUID] = None,
     db: Session = Depends(get_db),
-    current_user: User = Depends(check_manager)
+    is_project_manager: bool = Depends(require_project_manager),
+    current_staff: User = Depends(get_current_active_staff)
 ):
     """Get staff members within a specific radius of a location."""
     nearby_staff = StaffService.get_nearby_staff(
         db,
+        current_staff,
         latitude,
         longitude,
         radius,
@@ -104,7 +115,7 @@ def get_nearby_staff(
 def get_staff_member(
     staff_id: UUID,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_active_user)
+    current_staff: User = Depends(get_current_active_staff)
 ):
     """Get a specific staff member by ID."""
     staff = StaffService.get_staff(db, staff_id)
@@ -113,19 +124,23 @@ def get_staff_member(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Staff member not found"
         )
+    
+    # get the current project of the staff
+    project = db.query(Project).filter(Project.id == staff.project_id).order_by(Project.created_at.desc()).first()
+
     staff = {
                 "id": staff.id,
-                "user_id": staff.user_id,
+                "user_id": staff.id,
                 "status": staff.status,
                 "current_location": staff.current_location,
                 "department": staff.department,
-                "contact_info": staff.contact_info,
+                "contact_info": staff.profile.contact_info,
                 "created_at": staff.created_at,
                 "updated_at": staff.updated_at,
                 # Add the missing fields from related User model
-                "user_name": staff.user.full_name if staff.user else None,
-                "user_email": staff.user.email if staff.user else None,
-                "current_project": staff.project.name if hasattr(staff, 'project') and staff.project else None
+                "user_name": staff.profile.full_name,
+                "user_email": staff.profile.email,
+                "current_project": project.name
             }
     return staff
 
@@ -135,15 +150,37 @@ async def update_staff_member(
     staff_id: UUID,
     staff_data: StaffUpdate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(check_manager)
+    is_field_staff: bool = Depends(require_field_staff),
+    current_staff: User = Depends(get_current_active_staff)
 ):
     """Update a staff member."""
+    if current_staff.id != staff_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Not authorized to update other staff members"
+        )
+    
     staff = await StaffService.update_staff(db, staff_id, staff_data)
     if not staff:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Staff member not found"
         )
+    
+    # make staff fit the response model
+    staff = {
+        "id": staff.id,
+        "user_id": staff.id,
+        "status": staff.status,
+        "current_location": staff.current_location,
+        "department": staff.department,
+        "contact_info": staff.profile.contact_info,
+        "created_at": staff.created_at,
+        "updated_at": staff.updated_at,
+        "user_name": staff.profile.full_name,
+        "user_email": staff.profile.email,
+        "current_project": staff.project.name
+    }   
     return staff
 
 
@@ -152,10 +189,11 @@ async def update_staff_location(
     staff_id: UUID,
     location_data: StaffLocation,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_active_user)
+    is_field_staff: bool = Depends(require_field_staff),
+    current_staff: User = Depends(get_current_active_staff)
 ):
     """Update a staff member's location."""
-    if current_user.id != staff_id and current_user.role not in ["admin", "project_manager"]:
+    if current_staff.id != staff_id:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Not authorized to update other staff locations"
@@ -167,6 +205,24 @@ async def update_staff_location(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Staff member not found"
         )
+    
+    # get the current project of the staff
+    project = db.query(Project).filter(Project.id == staff.project_id).order_by(Project.created_at.desc()).first()
+    
+    # make staff fit the response model
+    staff = {
+        "id": staff.id,
+        "user_id": staff.id,
+        "status": staff.status,
+        "current_location": staff.current_location,
+        "department": staff.department,
+        "contact_info": staff.profile.contact_info,
+        "created_at": staff.created_at,
+        "updated_at": staff.updated_at,
+        "user_name": staff.profile.full_name,
+        "user_email": staff.profile.email,
+        "current_project": project.name
+    }   
     return staff
 
 
@@ -175,10 +231,11 @@ async def record_staff_attendance(
     staff_id: UUID,
     attendance_data: AttendanceRecord,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_active_user)
+    is_field_staff: bool = Depends(require_field_staff),
+    current_staff: User = Depends(get_current_active_staff)
 ):
     """Record staff attendance."""
-    if current_user.id != staff_id and current_user.role not in ["admin", "project_manager"]:
+    if current_staff.id != staff_id:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Not authorized to record other staff attendance"
@@ -194,10 +251,11 @@ async def get_attendance_history(
     start_date: Optional[datetime] = None,
     end_date: Optional[datetime] = None,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_active_user)
+    is_field_staff: bool = Depends(require_field_staff),
+    current_staff: User = Depends(get_current_active_staff)
 ):
     """Get staff attendance history."""
-    if current_user.id != staff_id and current_user.role not in ["admin", "project_manager"]:
+    if current_staff.id != staff_id and current_staff.role != "project_manager":
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Not authorized to view other staff attendance"
@@ -211,7 +269,8 @@ async def get_attendance_history(
 def get_staff_statistics(
     staff_id: UUID,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_active_user)
+    is_project_manager: bool = Depends(require_project_manager),
+    current_staff: User = Depends(get_current_active_staff)
 ):
     """Get comprehensive staff statistics."""
     stats = StaffService.get_staff_stats(db, staff_id)
@@ -228,7 +287,8 @@ async def bulk_assign_staff(
     project_id: UUID,
     staff_ids: List[UUID],
     db: Session = Depends(get_db),
-    current_user: User = Depends(check_manager)
+    is_project_manager: bool = Depends(require_project_manager),
+    current_staff: User = Depends(get_current_active_staff)
 ):
     """Assign multiple staff members to a project."""
     results = await StaffService.bulk_assign_staff(db, project_id, staff_ids)

@@ -16,10 +16,10 @@ class Project(BaseModel):
     start_date = Column(Date, nullable=False)
     end_date = Column(Date, nullable=False)
     location = Column(String)
-    manager_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
+    manager_id = Column(UUID(as_uuid=True), ForeignKey("staffs.id"), nullable=False)
 
     # Relationships
-    manager = relationship("User", back_populates="managed_projects")
+    manager = relationship("Staff", back_populates="managed_projects")
     tasks = relationship("Task", back_populates="project")
     geofence = relationship("Geofence", back_populates="project", uselist=False)
     

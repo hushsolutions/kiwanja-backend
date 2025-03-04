@@ -5,12 +5,12 @@ from uuid import UUID
 from sqlalchemy.orm import Session
 from sqlalchemy import or_, func
 from geoalchemy2 import Geography
-from app.models.project import ProjectMember
+from app.models.project import Project
 from app.models.staff import Staff
 from app.models.task import Task, TaskAssignment
 from app.models.location import LocationPoint
 from app.models.attendance import Attendance
-from app.models.profile import User
+from app.models.profile import Profile
 from app.schemas.staff import (
     StaffCreate, StaffUpdate, StaffLocation,
     StaffFilters, AttendanceRecord
@@ -19,33 +19,39 @@ from app.schemas.staff import (
 
 class StaffService:
     @staticmethod
-    def create_staff(db: Session, staff_data: StaffCreate) -> Staff:
-        # check if user already exists
-        user = db.query(User).filter(User.email == staff_data.email).first()
-        if user:
-            raise ValueError("User already exists")
+    def create_staff(db: Session, current_staff: Staff, staff_data: StaffCreate) -> Staff:
+        # check if Staff already exists
+        profile: Profile = db.query(Profile).filter(Profile.email == staff_data.email).first()
+        if profile:
+            raise ValueError("Profile already exists")
         
         # create user first
-        user = User(
+        profile = Profile(
             email=staff_data.email,
             full_name=staff_data.full_name,
             hashed_password=hashlib.sha256(staff_data.password.encode()).hexdigest(),
-            role=staff_data.role
+            contact_info=staff_data.contact_info
         )
         # dont save user to db yet
-        db.add(user)
-        db.flush()
+        db.add(profile)
+
+        try:
+            db.flush()  # Assigns profile.id without committing
+        except Exception as e:
+            db.rollback()
+            raise ValueError(f"Error creating user: {str(e)}")
 
         # create staff
         staff = Staff(
-            user_id=user.id,
+            profile_id=profile.id,
+            role=staff_data.role,
             department=staff_data.department,
-            contact_info=staff_data.contact_info,
             project_id=staff_data.project_id,
             status="active"
         )
 
-        db.add(staff)
+        profile.staff = staff
+
         db.commit()
         db.refresh(staff)
         return staff
@@ -74,50 +80,58 @@ class StaffService:
         return db.query(Staff).filter(Staff.id == staff_id).first()
 
     @staticmethod
-    def get_staff_list(db: Session, filters: StaffFilters, skip: int = 0, limit: int = 100):
-        # Your existing query code...
-        query = db.query(Staff)
-        # if filters.search:
-        #     query = query.filter(Staff.user.full_name.ilike(f"%{filters.search}%"))
+    def get_staff_list(db: Session, current_staff: Staff, filters: StaffFilters, skip: int = 0, limit: int = 100):
+        """Get a list of staff members who are field staff within the projects of the current staff project manager."""
+
+        # Collect all project IDs associated with the current staff
+        project_ids = [project.id for project in current_staff.managed_projects]
+
+        # Start query with filtering only 'field_staff' within the current staff's projects
+        query = db.query(Staff).filter(
+            Staff.role == "field_staff",  # Ensure only field staff are selected
+            Staff.project_id.in_(project_ids)  # Ensure staff belong to the same projects
+        )
+
+        # Apply additional filters
         if filters.status:
             query = query.filter(Staff.status == filters.status)
         if filters.department:
             query = query.filter(Staff.department == filters.department)
-        # Get total count
+
+        # Get total count before pagination
         total = query.count()
 
         # Apply pagination
         query = query.offset(skip).limit(limit)
         staff_members = query.all()
 
-        # Before returning, we need to transform the SQLAlchemy models to include the required fields
+        # Build the response list
         result = []
         for staff in staff_members:
-            # Create a dictionary with all the fields from the SQLAlchemy model
             staff_dict = {
                 "id": staff.id,
-                "user_id": staff.user_id,
+                "user_id": staff.id ,
                 "status": staff.status,
                 "current_location": staff.current_location,
                 "department": staff.department,
-                "contact_info": staff.contact_info,
+                "contact_info": staff.profile.contact_info,
                 "created_at": staff.created_at,
                 "updated_at": staff.updated_at,
-                # Add the missing fields from related User model
-                "user_name": staff.user.full_name if staff.user else None,
-                "user_email": staff.user.email if staff.user else None,
-                "current_project": staff.project.name if hasattr(staff, 'project') and staff.project else None
+                "user_name": staff.profile.full_name,
+                "user_email": staff.profile.email,
+                "current_project": staff.project.name
             }
             result.append(staff_dict)
 
         return result, total
+
   
     @staticmethod
-    async def update_location(
+    def update_location(
         db: Session,
         location_data: StaffLocation
     ) -> Optional[Staff]:
-        db_staff: Staff = await db.query(Staff).filter(Staff.id == location_data.staff_id).first()
+        db_staff: Staff = db.query(Staff).filter(Staff.id == location_data.staff_id).first()
         if not db_staff:
             return None
 
@@ -127,19 +141,33 @@ class StaffService:
 
         # Create location history record
         location_history = LocationPoint(
-            staff_id=location_data.staff_id,
-            location=location_point,
+            latitude=location_data.location.latitude,
+            longitude=location_data.location.longitude,
             accuracy=location_data.location.accuracy,
             accuracy_level=location_data.location.accuracy_level,
             battery_level=location_data.location.battery_level,
-            timestamp=location_data.location.timestamp,
-            project_id=location_data.project_id,
-            task_id=location_data.task_id
-        )
-        db.add(location_history)
+            connection_status=location_data.location.connection_status,
+            speed=location_data.location.speed,
+            heading=location_data.location.heading,
+            altitude=location_data.location.altitude,
+            is_moving=location_data.location.is_moving,
 
-        await db.commit()
-        await db.refresh(db_staff)
+            # TODO: add these fields
+            
+            # is_inside_geofence=location_data.location.is_inside_geofence,
+            # nearest_geofence_id=location_data.location.nearest_geofence_id,
+            # device_info=location_data.location.device_info,
+            # network_info=location_data.location.network_info,
+            # distance_from_last=location_data.location.distance_from_last,
+            # time_since_last=location_data.location.time_since_last,
+        )
+
+        db_staff.location_points.append(location_history)
+        db.add(location_history)
+            
+
+        db.commit()
+        db.refresh(db_staff)
         return db_staff
 
     @staticmethod
@@ -148,7 +176,7 @@ class StaffService:
         attendance_data: AttendanceRecord
     ) -> AttendanceRecord:
         # Create attendance record
-        db_attendance = AttendanceRecord(
+        db_attendance = Attendance(
             staff_id=attendance_data.staff_id,
             date=attendance_data.date,
             check_in=attendance_data.check_in,
@@ -170,25 +198,20 @@ class StaffService:
             return None
 
         # Get task statistics
-        total_tasks = db.query(TaskAssignment).filter(
-            TaskAssignment.user_id == db_staff.user_id
-        ).count()
+        total_tasks = db_staff.tasks.count()
 
-        completed_tasks = db.query(TaskAssignment).join(Task).filter(
-            TaskAssignment.user_id == db_staff.user_id,
+        completed_tasks = db_staff.tasks.filter(
             Task.status == "completed"
         ).count()
 
-        current_tasks = db.query(TaskAssignment).join(Task).filter(
-            TaskAssignment.user_id == db_staff.user_id,
+        current_tasks = db_staff.tasks.filter(
             Task.status.in_(["pending", "in_progress"])
         ).count()
 
         # Get attendance statistics
         today = datetime.now().date()
         month_start = today.replace(day=1)
-        attendance_records = db.query(Attendance).filter(
-            Attendance.staff_id == staff_id,
+        attendance_records = db_staff.attendance_records.filter(
             Attendance.date >= month_start
         ).all()
 
@@ -232,19 +255,25 @@ class StaffService:
     
     @staticmethod
     async def bulk_assign_staff(db: Session, project_id: UUID, staff_ids: List[UUID]):
-        # Get all staff members to be assigned
-        staff_members = db.query(Staff).filter(
-            Staff.project_id == project_id
-        ).all()
+        """Assign multiple staff members to a project."""
+        
+        # Fetch only the staff members with given IDs
+        staff_members = db.query(Staff).filter(Staff.id.in_(staff_ids)).all()
+
+        if not staff_members:
+            return []  # No staff found
+
+        # Update their project_id
         for staff in staff_members:
             staff.project_id = project_id
-            db.commit()
-            db.refresh(staff)
+
+        db.commit()
         return staff_members
     
     @staticmethod
     def get_nearby_staff(
         db: Session,
+        current_staff: Staff,
         latitude: float,
         longitude: float,
         radius: float,  # in meters
@@ -253,10 +282,14 @@ class StaffService:
         """Get staff members within a specific radius of a location."""
         # Create a geography point from the latitude and longitude
         point = f'POINT({longitude} {latitude})'
+
+        project_ids = [project.id for project in current_staff.projects]
+
         
         # Build the query to find staff within the radius
         query = db.query(Staff).filter(
-            Staff.current_location.isnot(None)
+            Staff.current_location.isnot(None),
+            Staff.project_id.in_(project_ids)
         )
         
         # Apply ST_DWithin to filter by distance
@@ -292,8 +325,8 @@ class StaffService:
                 
             staff_dict = {
                 "id": str(staff.id),
-                "user_id": str(staff.user_id),
-                "name": staff.user.full_name if staff.user else "Unknown",
+                "user_id": str(staff.id),
+                "name": staff.profile.full_name,
                 "status": staff.status,
                 "department": staff.department,
                 "location": {
@@ -306,7 +339,7 @@ class StaffService:
                         func.ST_GeographyFromText(point)
                     )
                 ).filter(Staff.id == staff.id),
-                "project_id": str(staff.project_id) if staff.project_id else None
+                "project_id": str(staff.project_id)
             }
             result.append(staff_dict)
             

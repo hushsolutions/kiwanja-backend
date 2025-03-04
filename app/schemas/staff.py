@@ -36,7 +36,7 @@ class StaffCreate(StaffBase):
     email: EmailStr
     role: str
     password: str = "Pass@123"
-    project_id: Optional[UUID] = None
+    project_id: UUID
 
 
 class StaffUpdate(StaffBase):
