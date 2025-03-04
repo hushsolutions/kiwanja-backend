@@ -47,12 +47,12 @@ class TaskService:
         return db_task
 
     @staticmethod
-    async def update_task(
+    def update_task(
         db: Session,
         task_id: UUID,
         task_data: TaskUpdate
     ) -> Optional[Task]:
-        db_task: Task = await db.query(Task).filter(Task.id == task_id).first()
+        db_task: Task = db.query(Task).filter(Task.id == task_id).first()
         if not db_task:
             return None
 
@@ -66,7 +66,7 @@ class TaskService:
         # Update assignees if provided
         if assigned_to is not None:
             # Remove current assignments
-            await db.query(TaskAssignment).filter(
+            db.query(TaskAssignment).filter(
                 TaskAssignment.task_id == task_id
             ).delete()
 
@@ -78,11 +78,11 @@ class TaskService:
                 )
                 db.add(assignment)
 
-        await db.commit()
-        await db.refresh(db_task)
+        db.commit()
+        db.refresh(db_task)
 
         # Update project progress after task update
-        await ProjectService.update_project_progress(db, db_task.project_id)
+        ProjectService.update_project_progress(db, db_task.project_id)
 
         return db_task
 
@@ -156,14 +156,14 @@ class TaskService:
         return tasks, total
 
     @staticmethod
-    async def add_comment(
+    def add_comment(
         db: Session,
         task_id: UUID,
         user_id: UUID,
         comment_data: TaskCommentCreate
     ) -> Optional[TaskComment]:
         # Check if task exists
-        task = await db.query(Task).filter(Task.id == task_id).first()
+        task = db.query(Task).filter(Task.id == task_id).first()
         if not task:
             return None
 
@@ -174,16 +174,16 @@ class TaskService:
             content=comment_data.content
         )
         db.add(db_comment)
-        await db.commit()
-        await db.refresh(db_comment)
+        db.commit()
+        db.refresh(db_comment)
         return db_comment
 
     @staticmethod
-    async def get_task_comments(
+    def get_task_comments(
         db: Session,
         task_id: UUID
     ) -> List[TaskComment]:
-        return await db.query(TaskComment).filter(
+        return db.query(TaskComment).filter(
             TaskComment.task_id == task_id
         ).order_by(TaskComment.created_at.desc()).all()
 

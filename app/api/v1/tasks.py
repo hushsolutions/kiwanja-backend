@@ -90,14 +90,14 @@ async def get_task(
 
 
 @router.put("/{task_id}", response_model=TaskResponse)
-async def update_task(
+def update_task(
     task_id: UUID,
     task_data: TaskUpdate,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_active_user)
 ):
     """Update a task."""
-    task = await TaskService.update_task(db, task_id, task_data)
+    task = TaskService.update_task(db, task_id, task_data)
     if not task:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -124,14 +124,14 @@ async def delete_task(
 
 
 @router.post("/{task_id}/comments", response_model=TaskCommentResponse)
-async def add_task_comment(
+def add_task_comment(
     task_id: UUID,
     comment_data: TaskCommentCreate,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_active_user)
 ):
     """Add a comment to a task."""
-    comment = await TaskService.add_comment(
+    comment = TaskService.add_comment(
         db, task_id, current_user.id, comment_data
     )
     if not comment:
@@ -143,13 +143,13 @@ async def add_task_comment(
 
 
 @router.get("/{task_id}/comments", response_model=List[TaskCommentResponse])
-async def get_task_comments(
+def get_task_comments(
     task_id: UUID,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_active_user)
 ):
     """Get all comments for a task."""
-    comments = await TaskService.get_task_comments(db, task_id)
+    comments = TaskService.get_task_comments(db, task_id)
     return comments
 
 # Task Assignments

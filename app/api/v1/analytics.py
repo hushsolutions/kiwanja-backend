@@ -102,8 +102,8 @@ async def export_report(
 
 
 @router.get("/dashboard")
-async def get_dashboard_metrics(
+def get_dashboard_metrics(
     db: Session = Depends(get_db),
     _: bool = Depends(check_roles(["admin", "project_manager"]))
 ):
-    return await AnalyticsService.get_dashboard_metrics(db)
+    return AnalyticsService.get_dashboard_metrics(db)

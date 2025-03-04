@@ -150,28 +150,28 @@ class AnalyticsService:
         )
 
     @staticmethod
-    async def get_dashboard_metrics(db: Session):
+    def get_dashboard_metrics(db: Session):
         """Return metrics in format expected by the dashboard"""
         return {
             "project_stats": {
-                "total": await db.query(Project).count(),
-                "active": await db.query(Project).filter(Project.status == "active").count(),
-                "completed": await db.query(Project).filter(Project.status == "completed").count(),
-                "delayed": await db.query(Project).filter(Project.status == "delayed").count(),
+                "total": db.query(Project).count(),
+                "active": db.query(Project).filter(Project.status == "active").count(),
+                "completed": db.query(Project).filter(Project.status == "completed").count(),
+                "delayed": db.query(Project).filter(Project.status == "delayed").count(),
             },
             "task_stats": {
-                "total": await db.query(Task).count(),
-                "completed": await db.query(Task).filter(Task.status == "completed").count(),
-                "pending": await db.query(Task).filter(Task.status == "pending").count(),
-                "in_progress": await db.query(Task).filter(Task.status == "in_progress").count(),
+                "total": db.query(Task).count(),
+                "completed": db.query(Task).filter(Task.status == "completed").count(),
+                "pending": db.query(Task).filter(Task.status == "pending").count(),
+                "in_progress": db.query(Task).filter(Task.status == "in_progress").count(),
             },
             "staff_stats": {
-                "total": await db.query(Staff).count(),
-                "active": await db.query(Staff).filter(Staff.status == "active").count(),
+                "total": db.query(Staff).count(),
+                "active": db.query(Staff).filter(Staff.status == "active").count(),
             },
             "location_stats": {
-                "active_sites": await db.query(Project).filter(Project.status == "active").count(),
-                "staff_in_field": await db.query(Staff).filter(Staff.current_location.isnot(None)).count(),
+                "active_sites": db.query(Project).filter(Project.status == "active").count(),
+                "staff_in_field": db.query(Staff).filter(Staff.current_location.isnot(None)).count(),
             }
         }
 
