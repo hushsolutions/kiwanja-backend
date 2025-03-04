@@ -1,7 +1,7 @@
-from sqlalchemy import Column, String, ForeignKey, Enum as SQLAEnum, Float, Date
+from sqlalchemy import Column, String, ForeignKey, Enum as SQLAEnum, Float, Date, UUID
 from sqlalchemy.orm import relationship
 from app.models.base import BaseModel
-
+from app.models.associate_tables import staff_projects
 
 class Project(BaseModel):
     __tablename__ = "projects"
@@ -16,23 +16,14 @@ class Project(BaseModel):
     start_date = Column(Date, nullable=False)
     end_date = Column(Date, nullable=False)
     location = Column(String)
-    manager_id = Column(ForeignKey("users.id"), nullable=False)
+    manager_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
 
     # Relationships
     manager = relationship("User", back_populates="managed_projects")
     tasks = relationship("Task", back_populates="project")
-    members = relationship("ProjectMember", back_populates="project")
-    geofences = relationship("Geofence", back_populates="project")
+    geofence = relationship("Geofence", back_populates="project", uselist=False)
+    
+    # Many-to-Many: A project can have multiple staff members, and a staff can be part of multiple projects 
+    staffs = relationship("Staff", secondary=staff_projects, back_populates="projects")
 
 
-class ProjectMember(BaseModel):
-    __tablename__ = "project_members"
-
-    project_id = Column(ForeignKey("projects.id"), nullable=False)
-    user_id = Column(ForeignKey("users.id"), nullable=False)
-    role = Column(SQLAEnum("manager", "member", name="project_member_role"),
-                  default="member")
-
-    # Relationships
-    project = relationship("Project", back_populates="members")
-    user = relationship("User")

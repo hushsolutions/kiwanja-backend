@@ -15,7 +15,7 @@ from app.models.task import Task, TaskAssignment, TaskComment
 from app.models.notification import Notification
 from app.models.staff import Staff
 from app.models.analytics import AnalyticsSnapshot, Report, PerformanceMetric
-
+from app.models.associate_tables import staff_tasks, staff_projects
 from app.models.attendance import Attendance
 
 load_dotenv()

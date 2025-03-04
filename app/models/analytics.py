@@ -26,10 +26,10 @@ class Report(BaseModel):
     config = Column(JSON, nullable=False)  # Report configuration
     metrics = Column(JSON, nullable=False)  # Report data
     creator_id = Column(UUID(as_uuid=True), ForeignKey(
-        "users.id"), nullable=False)
+        "staffs.id"), nullable=False)
 
     # Relationships
-    creator = relationship("User", back_populates="reports")
+    staff = relationship("Staff", back_populates="reports")
 
 
 class PerformanceMetric(BaseModel):

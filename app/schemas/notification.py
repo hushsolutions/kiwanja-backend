@@ -5,6 +5,13 @@ from enum import Enum
 from uuid import UUID
 
 
+class RelatedType(str, Enum):
+    TASK = "task"
+    PROJECT = "project"
+    COMMENT = "comment"
+    OTHER = "other"
+
+
 class NotificationType(str, Enum):
     TASK_UPDATE = "task_update"
     GEOFENCE_ALERT = "geofence_alert"

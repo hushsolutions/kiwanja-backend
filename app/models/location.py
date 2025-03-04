@@ -22,10 +22,8 @@ class ConnectionStatus(str, enum.Enum):
 class LocationPoint(BaseModel):
     __tablename__ = "location_points"
 
-    user_id = Column(UUID(as_uuid=True), ForeignKey(
-        "users.id"), nullable=False)
-    project_id = Column(UUID(as_uuid=True), ForeignKey(
-        "projects.id"), nullable=False)
+    staff_id = Column(UUID(as_uuid=True), ForeignKey(
+        "staffs.id"), nullable=False)
     latitude = Column(Float, nullable=False)
     longitude = Column(Float, nullable=False)
     accuracy = Column(Float, nullable=False)
@@ -45,8 +43,7 @@ class LocationPoint(BaseModel):
     time_since_last = Column(Float)
 
     # Relationships
-    user = relationship("User", back_populates="location_points")
-    project = relationship("Project")
+    staff = relationship("Staff", back_populates="location_points")
     nearest_geofence = relationship("Geofence")
 
 
@@ -54,7 +51,7 @@ class Geofence(BaseModel):
     __tablename__ = "geofences"
 
     project_id = Column(UUID(as_uuid=True), ForeignKey(
-        "projects.id"), nullable=False)
+        "projects.id", unique=True), nullable=False)
     name = Column(String, nullable=False)
     description = Column(String)
     latitude = Column(Float, nullable=False)
@@ -68,15 +65,4 @@ class Geofence(BaseModel):
                                 "exit", "none", name="alert_type"))
 
     # Relationships
-    project = relationship("Project", back_populates="geofences")
-
-
-class LocationHistory(BaseModel):
-    __tablename__ = "location_history"
-
-    staff_id = Column(UUID(as_uuid=True), ForeignKey("staffs.id"), nullable=False)
-    timestamp = Column(DateTime, default=datetime.utcnow)
-    location = Column(Geography('POINT', srid=4326), nullable=False)
-    
-    # Relationships
-    staff = relationship("Staff", back_populates="location_history")
+    project = relationship("Project", back_populates="geofence", uselist=False)

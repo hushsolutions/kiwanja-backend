@@ -1,12 +1,12 @@
-from sqlalchemy import Column, String, ForeignKey, Enum as SQLAEnum, Date
+from sqlalchemy import Column, String, ForeignKey, Enum as SQLAEnum, Date, Integer, UUID
 from sqlalchemy.orm import relationship
 from app.models.base import BaseModel
-
+from app.models.associate_tables import staff_tasks
 
 class Task(BaseModel):
     __tablename__ = "tasks"
 
-    project_id = Column(ForeignKey("projects.id"), nullable=False)
+    project_id = Column(UUID(as_uuid=True), ForeignKey("projects.id"), nullable=False)
     title = Column(String, nullable=False)
     description = Column(String)
     status = Column(SQLAEnum("pending", "in_progress", "completed", "blocked",
@@ -17,32 +17,36 @@ class Task(BaseModel):
 
     # Relationships
     project = relationship("Project", back_populates="tasks")
-    assignees = relationship("TaskAssignment", back_populates="task")
-    comments = relationship("TaskComment", back_populates="task")
+    comment = relationship("Comment", back_populates="task", uselist=False)
+    staffs = relationship("Staff", secondary=staff_tasks, back_populates="tasks")
 
 
-class TaskAssignment(BaseModel):
-    __tablename__ = "task_assignments"
+class Comment(BaseModel):
+    __tablename__ = "comments"
 
-    task_id = Column(ForeignKey("tasks.id"), nullable=False)
-    user_id = Column(ForeignKey("users.id"), nullable=False)
-    assigned_by = Column(ForeignKey("users.id"), nullable=False)
-    status = Column(SQLAEnum("active", "removed", name="assignment_status"),
-                    default="active")
-
-    # Relationships
-    task = relationship("Task", back_populates="assignees")
-    user = relationship("User", foreign_keys=[user_id], back_populates="assigned_tasks")
-    assigner = relationship("User", foreign_keys=[assigned_by], back_populates="assigned_tasks_as_assigner")
-
-
-class TaskComment(BaseModel):
-    __tablename__ = "task_comments"
-
-    task_id = Column(ForeignKey("tasks.id"), nullable=False)
-    user_id = Column(ForeignKey("users.id"), nullable=False)
+    task_id = Column(UUID(as_uuid=True), ForeignKey("tasks.id", unique=True), nullable=False)
+    staff_id = Column(UUID(as_uuid=True), ForeignKey("staffs.id"), nullable=False)
     content = Column(String, nullable=False)
 
     # Relationships
-    task = relationship("Task", back_populates="comments")
-    user = relationship("User")
+    task = relationship("Task", back_populates="comment")
+    staff = relationship("Staff", back_populates="comments")
+
+
+class Contact(BaseModel):
+    __tablename__ = "contacts"
+
+    task_id = Column(UUID(as_uuid=True), ForeignKey("tasks.id"))
+    name = Column(String, nullable=False)
+    phone_number = Column(String, nullable=False)
+
+    task = relationship("Task", back_populates="contacts")
+
+
+class Photo(BaseModel):
+    __tablename__ = "photos"
+
+    task_id = Column(UUID(as_uuid=True), ForeignKey("tasks.id"))
+    image_url = Column(String, nullable=False)  # store the image URL/path
+
+    task = relationship("Task", back_populates="photos")

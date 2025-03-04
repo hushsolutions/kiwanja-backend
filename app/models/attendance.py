@@ -5,7 +5,7 @@ from sqlalchemy.orm import relationship
 from app.models.base import BaseModel
 
 class Attendance(BaseModel):
-    __tablename__ = "attendance"
+    __tablename__ = "attendances"
 
     staff_id = Column(UUID(as_uuid=True), ForeignKey("staffs.id"), nullable=False)
     date = Column(Date, nullable=False)
