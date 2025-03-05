@@ -1,21 +1,22 @@
 from datetime import datetime
-from typing import List, Optional, Tuple
+from typing import List, Optional, Tuple, Dict
 from uuid import UUID
 from sqlalchemy.orm import Session, joinedload
 from sqlalchemy import or_
-from app.models.task import Task, TaskAssignment, TaskComment
-from app.schemas.task import TaskCreate, TaskUpdate, TaskFilters, TaskCommentCreate
+from app.models.task import Task, Comment
+from app.models.associate_tables import staff_tasks
+from app.schemas.task import TaskCreate, TaskUpdate, TaskFilters, TaskCommentCreate, TaskCommentResponse, TaskResponse, TaskAssigneeResponse
 from app.services.project import ProjectService
-from app.models.profile import User
-
+from app.models.staff import Staff
+from app.models.task import TaskAssignment, TaskComment
 class TaskService:
     @staticmethod
     def create_task(db: Session, task_data: TaskCreate, assigned_by: UUID) -> Task:
-        # get users from db
-        users = db.query(User).filter(User.id.in_(task_data.assigned_to)).all()
+        # get staffs from db
+        staffs = db.query(Staff).filter(Staff.id.in_(task_data.assigned_to)).all()
 
-        # user instance of assigned_by
-        assigned_by_user = db.query(User).filter(User.id == assigned_by).first()
+        # staff instance of assigned_by
+        assigned_by_staff = db.query(Staff).filter(Staff.id == assigned_by).first()
 
         # Create task
         db_task = Task(
@@ -29,14 +30,8 @@ class TaskService:
         db.add(db_task)
         db.flush()  # Get the task ID without committing
 
-        # Assign users to task
-        for user in users:
-            assignment = TaskAssignment(
-                task_id=db_task.id,
-                user_id=user.id,
-                assigned_by=assigned_by_user.id
-            )
-            db.add(assignment)
+        # Assign staffs to task
+        db_task.staffs = staffs
 
         db.commit()
         db.refresh(db_task)
@@ -52,12 +47,14 @@ class TaskService:
         task_id: UUID,
         task_data: TaskUpdate
     ) -> Optional[Task]:
+        """Updates a task and ensures response structure fits `TaskResponse`."""
+        
         db_task: Task = db.query(Task).filter(Task.id == task_id).first()
         if not db_task:
             return None
 
         # Update task attributes
-        update_data = task_data.dict(exclude_unset=True)
+        update_data = task_data.model_dump(exclude_unset=True)
         assigned_to = update_data.pop('assigned_to', None)
 
         for field, value in update_data.items():
@@ -65,18 +62,18 @@ class TaskService:
 
         # Update assignees if provided
         if assigned_to is not None:
-            # Remove current assignments
-            db.query(TaskAssignment).filter(
-                TaskAssignment.task_id == task_id
-            ).delete()
+            # Clear existing assignments in staff_tasks table
+            db.execute(
+                staff_tasks.delete().where(staff_tasks.c.task_id == task_id)
+            )
 
-            # Add new assignments
-            for user_id in assigned_to:
-                assignment = TaskAssignment(
-                    task_id=task_id,
-                    user_id=user_id
-                )
-                db.add(assignment)
+            # Insert new assignments
+            new_assignments = [
+                {"task_id": task_id, "staff_id": staff_id}
+                for staff_id in assigned_to
+            ]
+            if new_assignments:
+                db.execute(staff_tasks.insert(), new_assignments)
 
         db.commit()
         db.refresh(db_task)
@@ -86,38 +83,57 @@ class TaskService:
 
         return db_task
 
+
     @staticmethod
-    async def delete_task(db: Session, task_id: UUID) -> bool:
-        db_task: Task = await db.query(Task).filter(Task.id == task_id).first()
+    def delete_task(db: Session, task_id: UUID) -> bool:
+        """Deletes a task and updates project progress."""
+        
+        db_task: Task = db.query(Task).filter(Task.id == task_id).first()
         if not db_task:
             return False
 
         project_id = db_task.project_id
-        await db.delete(db_task)
-        await db.commit()
+
+        # Delete assignments in `staff_tasks` before removing the task
+        db.execute(staff_tasks.delete().where(staff_tasks.c.task_id == task_id))
+
+        db.delete(db_task)
+        db.commit()
 
         # Update project progress after task deletion
-        await ProjectService.update_project_progress(db, project_id)
+        ProjectService.update_project_progress(db, project_id)
 
         return True
 
     @staticmethod
-    async def get_task(db: Session, task_id: UUID) -> Optional[Task]:
-        return await db.query(Task).filter(Task.id == task_id).first()
+    def get_task(db: Session, task_id: UUID) -> Optional[Task]:
+        return db.query(Task).\
+            options(joinedload(Task.staffs).joinedload(Staff.profile)).\
+            options(joinedload(Task.comment).joinedload(Comment.staff)).\
+            filter(Task.id == task_id).\
+            first()
+
 
     @staticmethod
     def get_tasks(
         db: Session,
         filters: TaskFilters,
+        current_staff: Staff,
         skip: int = 0,
         limit: int = 100
     ) -> Tuple[List[Task], int]:
-        # Start with a base query that joins the assignees and task comments
-        query = db.query(Task).\
-            options(joinedload(Task.assignees).joinedload(TaskAssignment.user)).\
-            options(joinedload(Task.comments).joinedload(TaskComment.user))
+        # Get projects managed by the current staff (project manager)
+        managed_project_ids = [project.id for project in current_staff.managed_projects]
 
-        # Apply filters
+        # Start with a base query that joins the assigned staff and comments
+        query = db.query(Task).\
+            options(joinedload(Task.staffs).joinedload(Staff.profile)).\
+            options(joinedload(Task.comment).joinedload(Comment.staff))
+
+        # Restrict to tasks from projects managed by the current staff
+        query = query.filter(Task.project_id.in_(managed_project_ids))
+
+        # Apply additional filters
         if filters.search:
             search = f"%{filters.search}%"
             query = query.filter(
@@ -135,8 +151,8 @@ class TaskService:
         if filters.project_id:
             query = query.filter(Task.project_id == filters.project_id)
         if filters.assigned_to:
-            query = query.join(TaskAssignment).filter(
-                TaskAssignment.user_id == filters.assigned_to
+            query = query.join(staff_tasks).filter(
+                staff_tasks.c.staff_id == filters.assigned_to
             )
 
         # Get total count for pagination
@@ -155,46 +171,82 @@ class TaskService:
         
         return tasks, total
 
+
     @staticmethod
     def add_comment(
         db: Session,
         task_id: UUID,
         user_id: UUID,
         comment_data: TaskCommentCreate
-    ) -> Optional[TaskComment]:
+    ) -> Optional[TaskCommentResponse]:
+        """Adds a comment to a task and returns the response model"""
+
         # Check if task exists
         task = db.query(Task).filter(Task.id == task_id).first()
         if not task:
             return None
 
+        # Fetch user details
+        staff = db.query(Staff).filter(Staff.id == user_id).first()
+        if not staff:
+            return None
+
         # Create comment
-        db_comment = TaskComment(
+        db_comment = Comment(
             task_id=task_id,
-            user_id=user_id,
+            staff_id=user_id,
             content=comment_data.content
         )
         db.add(db_comment)
         db.commit()
         db.refresh(db_comment)
-        return db_comment
 
+        # Return formatted response
+        return TaskCommentResponse(
+            id=db_comment.id,
+            task_id=db_comment.task_id,
+            user_id=db_comment.user_id,
+            created_at=db_comment.created_at.isoformat(),
+            user_name=staff.full_name 
+        )
+
+
+   
     @staticmethod
     def get_task_comments(
         db: Session,
         task_id: UUID
-    ) -> List[TaskComment]:
-        return db.query(TaskComment).filter(
-            TaskComment.task_id == task_id
-        ).order_by(TaskComment.created_at.desc()).all()
+    ) -> List[TaskCommentResponse]:
+        """Retrieves all comments for a task, formatted as TaskCommentResponse"""
+
+        comments = db.query(Comment).join(Staff).filter(
+            Comment.task_id == task_id
+        ).order_by(Comment.created_at.desc()).all()
+
+        return [
+            TaskCommentResponse(
+                id=comment.id,
+                task_id=comment.task_id,
+                user_id=comment.staff_id,
+                created_at=comment.created_at.isoformat(),
+                user_name=comment.staff.profile.full_name
+            )
+            for comment in comments
+        ]
+
 
     @staticmethod
-    async def get_tasks_by_status(db: Session, project_id: Optional[UUID] = None):
-        """Get tasks grouped by status for Kanban board view"""
+    def get_tasks_by_status(
+        db: Session,
+        project_id: Optional[UUID] = None
+    ) -> Dict[str, List[TaskResponse]]:
+        """Gets tasks grouped by status for Kanban board view"""
+
         query = db.query(Task)
         if project_id:
             query = query.filter(Task.project_id == project_id)
 
-        tasks: Task = await query.all()
+        tasks = query.all()
 
         # Group by status
         result = {
@@ -206,71 +258,113 @@ class TaskService:
 
         for task in tasks:
             if task.status in result:
-                result[task.status].append(task)
+                result[task.status].append(
+                    TaskResponse(
+                        id=task.id,
+                        project_id=task.project_id,
+                        created_at=task.created_at.isoformat() if task.created_at else None,
+                        updated_at=task.updated_at.isoformat() if task.updated_at else None,
+                        assignees=[
+                            TaskAssigneeResponse(
+                                user_id=assignee.id,
+                                user_name=assignee.profile.full_name,
+                                user_email=assignee.profile.email,
+                                assigned_at=task.created_at.isoformat() if task.created_at else None
+                            )
+                            for assignee in task.staffs
+                        ] if task.staffs else [],
+                        comments=[
+                            TaskCommentResponse(
+                                id=comment.id,
+                                task_id=comment.task_id,
+                                user_id=comment.staff_id,
+                                created_at=comment.created_at.isoformat(),
+                                user_name=comment.staff.profile.full_name
+                            )
+                            for comment in task.comment
+                        ] if task.comment else []
+                    )
+                )
 
         return result
 
     @staticmethod
-    async def assign_user(
-        db: Session,
-        task_id: UUID,
-        user_id: UUID
-    ) -> Optional[TaskAssignment]:
-        # Check if task exists
-        task = await db.query(Task).filter(Task.id == task_id).first()
-        if not task:
-            return None
-
-        # Check if assignment already exists
-        existing = await db.query(TaskAssignment).filter(
-            TaskAssignment.task_id == task_id,
-            TaskAssignment.user_id == user_id
-        ).first()
-        if existing:
-            return None
-
-        # Create assignment
-        assignment = TaskAssignment(
-            task_id=task_id,
-            user_id=user_id
-        )
-        db.add(assignment)
-        await db.commit()
-        await db.refresh(assignment)
-        return assignment
-
-    @staticmethod
-    async def unassign_user(
+    def assign_user(
         db: Session,
         task_id: UUID,
         user_id: UUID
     ) -> bool:
-        result = await db.query(TaskAssignment).filter(
-            TaskAssignment.task_id == task_id,
-            TaskAssignment.user_id == user_id
-        ).delete()
-        await db.commit()
-        return result > 0
+        """Assigns a user to a task using the many-to-many relationship."""
+
+        # Check if task exists
+        task = db.query(Task).filter(Task.id == task_id).first()
+        if not task:
+            return False
+
+        # Check if user exists
+        staff = db.query(Staff).filter(Staff.id == user_id).first()
+        if not staff:
+            return False
+
+        # Check if user is already assigned
+        if staff in task.staffs:
+            return False  # User is already assigned
+
+        # Assign user to task
+        task.staffs.append(staff)
+        db.commit()
+        db.refresh(task)
+
+        return True
+
 
     @staticmethod
-    async def get_task_statistics(db: Session, task_id: UUID) -> dict:
-        """Get detailed statistics for a task"""
-        task = await db.query(Task).filter(Task.id == task_id).first()
+    def unassign_user(
+        db: Session,
+        task_id: UUID,
+        user_id: UUID
+    ) -> bool:
+        """Unassigns a user from a task using the many-to-many relationship."""
+
+        # Check if task exists
+        task = db.query(Task).filter(Task.id == task_id).first()
+        if not task:
+            return False
+
+        # Check if user exists
+        staff = db.query(Staff).filter(Staff.id == user_id).first()
+        if not staff:
+            return False
+
+        # Check if user is assigned
+        if staff not in task.staffs:
+            return False  # User is not assigned
+
+        # Remove user from task
+        task.staffs.remove(staff)
+        db.commit()
+        db.refresh(task)
+
+        return True
+
+
+    @staticmethod
+    def get_task_statistics(db: Session, task_id: UUID) -> Optional[dict]:
+        """Get detailed statistics for a task."""
+        task = db.query(Task).filter(Task.id == task_id).first()
         if not task:
             return None
 
-        comments_count = await db.query(TaskComment).filter(
-            TaskComment.task_id == task_id
+        comments_count = db.query(Comment).filter(
+            Comment.task_id == task_id
         ).count()
 
-        assignees_count = await db.query(TaskAssignment).filter(
-            TaskAssignment.task_id == task_id
-        ).count()
+        assignees_count = len(task.staffs)  # Uses many-to-many relationship
 
         return {
             "status": task.status,
             "priority": task.priority,
-            "days_until_due": (task.due_date - datetime.now().date()).days,
+            "days_until_due": (task.due_date - datetime.now().date()).days if task.due_date else None,
             "comments_count": comments_count,
             "assignees_count": assignees_count,
             "last_updated": task.updated_at

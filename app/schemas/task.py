@@ -67,7 +67,6 @@ class TaskAssigneeResponse(BaseModel):
     assigned_at: str
 
     class Config:
-        from_attributes = True
         json_encoders = {datetime: lambda v: v.isoformat()} 
 
 
