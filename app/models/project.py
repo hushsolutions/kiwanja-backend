@@ -22,8 +22,6 @@ class Project(BaseModel):
     manager = relationship("Staff", back_populates="managed_projects")
     tasks = relationship("Task", back_populates="project")
     geofence = relationship("Geofence", back_populates="project", uselist=False)
-    
-    # Many-to-Many: A project can have multiple staff members, and a staff can be part of multiple projects 
+
+    # Many-to-Many: A project can have multiple staff members
     staffs = relationship("Staff", secondary=staff_projects, back_populates="projects")
-
-

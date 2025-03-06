@@ -18,13 +18,15 @@ class Task(BaseModel):
     # Relationships
     project = relationship("Project", back_populates="tasks")
     comment = relationship("Comment", back_populates="task", uselist=False)
+    photos = relationship("Photo", back_populates="task")
+    contacts = relationship("Contact", back_populates="task")
     staffs = relationship("Staff", secondary=staff_tasks, back_populates="tasks")
 
 
 class Comment(BaseModel):
     __tablename__ = "comments"
 
-    task_id = Column(UUID(as_uuid=True), ForeignKey("tasks.id", unique=True), nullable=False)
+    task_id = Column(UUID(as_uuid=True), ForeignKey("tasks.id"), nullable=False, unique=True)
     staff_id = Column(UUID(as_uuid=True), ForeignKey("staffs.id"), nullable=False)
     content = Column(String, nullable=False)
 

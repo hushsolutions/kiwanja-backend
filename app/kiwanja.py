@@ -3,7 +3,6 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from app.core.config import settings
 from app.core.cache import RedisCache
-from app.middleware.auth import check_roles
 from app.api.v1 import (
     auth, projects, tasks, staff, location,
     analytics, notification, import_export

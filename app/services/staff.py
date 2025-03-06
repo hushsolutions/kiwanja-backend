@@ -7,7 +7,7 @@ from sqlalchemy import or_, func
 from geoalchemy2 import Geography
 from app.models.project import Project
 from app.models.staff import Staff
-from app.models.task import Task, TaskAssignment
+from app.models.task import Task
 from app.models.location import LocationPoint
 from app.models.attendance import Attendance
 from app.models.profile import Profile

@@ -10,9 +10,8 @@ from app.schemas.project import (
     ProjectFilters
 )
 from app.services.project import ProjectService
-from app.models.profile import User
 from app.core.deps import get_db
-from app.middleware.auth import get_current_user, require_project_manager, get_current_active_staff
+from app.middleware.auth import require_project_manager, get_current_active_staff
 from app.models.staff import Staff
 router = APIRouter()
 

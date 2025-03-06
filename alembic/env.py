@@ -8,15 +8,15 @@ from dotenv import load_dotenv
 
 # Import all models here
 from app.models.base import Base
-from app.models.profile import User
-from app.models.location import LocationPoint, Geofence
-from app.models.project import Project
-from app.models.task import Task, TaskAssignment, TaskComment
-from app.models.notification import Notification
+from app.models.profile import Profile
 from app.models.staff import Staff
-from app.models.analytics import AnalyticsSnapshot, Report, PerformanceMetric
-from app.models.associate_tables import staff_tasks, staff_projects
+from app.models.project import Project
 from app.models.attendance import Attendance
+from app.models.task import Task, Comment, Contact
+from app.models.location import LocationPoint, Geofence
+from app.models.analytics import AnalyticsSnapshot, Report, PerformanceMetric
+from app.models.notification import Notification
+from app.models.associate_tables import staff_tasks, staff_projects
 
 load_dotenv()
 

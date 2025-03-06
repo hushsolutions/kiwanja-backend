@@ -4,14 +4,14 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 from uuid import UUID
 
-from app.core.deps import get_db, fifty_items_per_page
+from app.core.deps import get_db, get_pagination_params
 from app.middleware.auth import require_project_manager, require_field_staff, get_current_active_staff
-from app.models.profile import User
 from app.schemas.staff import (
     StaffStatus, LocationPoint, StaffCreate, StaffUpdate, StaffResponse,
     StaffLocation, StaffFilters, AttendanceRecord, StaffListResponse
 )
 from app.models.project import Project
+from app.models.staff import Staff
 from app.services.staff import StaffService
 
 router = APIRouter()
@@ -22,7 +22,7 @@ def create_staff_member(
     staff_data: StaffCreate,
     db: Session = Depends(get_db),
     is_project_manager: bool = Depends(require_project_manager),
-    current_staff: User = Depends(get_current_active_staff)
+    current_staff: Staff = Depends(get_current_active_staff)
 ):
     """Create a new staff member."""
     try:
@@ -62,10 +62,10 @@ def get_staff_list(
     project_id: Optional[UUID] = None,
     location_radius: Optional[float] = None,
     location_center: Optional[LocationPoint] = None,
-    pagination: tuple[int, int] = Depends(fifty_items_per_page),
+    pagination: tuple[int, int] = Depends(get_pagination_params),
     db: Session = Depends(get_db),
     is_project_manager: bool = Depends(require_project_manager),
-    current_staff: User = Depends(get_current_active_staff)
+    current_staff: Staff = Depends(get_current_active_staff)
 ):
     """Get a list of staff members."""
     
@@ -97,7 +97,7 @@ def get_nearby_staff(
     project_id: Optional[UUID] = None,
     db: Session = Depends(get_db),
     is_project_manager: bool = Depends(require_project_manager),
-    current_staff: User = Depends(get_current_active_staff)
+    current_staff: Staff = Depends(get_current_active_staff)
 ):
     """Get staff members within a specific radius of a location."""
     nearby_staff = StaffService.get_nearby_staff(
@@ -115,7 +115,7 @@ def get_nearby_staff(
 def get_staff_member(
     staff_id: UUID,
     db: Session = Depends(get_db),
-    current_staff: User = Depends(get_current_active_staff)
+    current_staff: Staff = Depends(get_current_active_staff)
 ):
     """Get a specific staff member by ID."""
     staff = StaffService.get_staff(db, staff_id)
@@ -151,7 +151,7 @@ async def update_staff_member(
     staff_data: StaffUpdate,
     db: Session = Depends(get_db),
     is_field_staff: bool = Depends(require_field_staff),
-    current_staff: User = Depends(get_current_active_staff)
+    current_staff: Staff = Depends(get_current_active_staff)
 ):
     """Update a staff member."""
     if current_staff.id != staff_id:
@@ -190,7 +190,7 @@ async def update_staff_location(
     location_data: StaffLocation,
     db: Session = Depends(get_db),
     is_field_staff: bool = Depends(require_field_staff),
-    current_staff: User = Depends(get_current_active_staff)
+    current_staff: Staff = Depends(get_current_active_staff)
 ):
     """Update a staff member's location."""
     if current_staff.id != staff_id:
@@ -232,7 +232,7 @@ async def record_staff_attendance(
     attendance_data: AttendanceRecord,
     db: Session = Depends(get_db),
     is_field_staff: bool = Depends(require_field_staff),
-    current_staff: User = Depends(get_current_active_staff)
+    current_staff: Staff = Depends(get_current_active_staff)
 ):
     """Record staff attendance."""
     if current_staff.id != staff_id:
@@ -252,7 +252,7 @@ async def get_attendance_history(
     end_date: Optional[datetime] = None,
     db: Session = Depends(get_db),
     is_field_staff: bool = Depends(require_field_staff),
-    current_staff: User = Depends(get_current_active_staff)
+    current_staff: Staff = Depends(get_current_active_staff)
 ):
     """Get staff attendance history."""
     if current_staff.id != staff_id and current_staff.role != "project_manager":
@@ -270,7 +270,7 @@ def get_staff_statistics(
     staff_id: UUID,
     db: Session = Depends(get_db),
     is_project_manager: bool = Depends(require_project_manager),
-    current_staff: User = Depends(get_current_active_staff)
+    current_staff: Staff = Depends(get_current_active_staff)
 ):
     """Get comprehensive staff statistics."""
     stats = StaffService.get_staff_stats(db, staff_id)
@@ -288,7 +288,7 @@ async def bulk_assign_staff(
     staff_ids: List[UUID],
     db: Session = Depends(get_db),
     is_project_manager: bool = Depends(require_project_manager),
-    current_staff: User = Depends(get_current_active_staff)
+    current_staff: Staff = Depends(get_current_active_staff)
 ):
     """Assign multiple staff members to a project."""
     results = await StaffService.bulk_assign_staff(db, project_id, staff_ids)

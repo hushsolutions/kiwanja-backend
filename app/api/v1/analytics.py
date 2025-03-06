@@ -5,12 +5,12 @@ from datetime import date
 from typing import Optional, List
 
 from app.core.deps import get_db
-from app.middleware.auth import check_roles
 from app.services.analytics import AnalyticsService
 from app.schemas.analytics import (
     TimeFrame, MetricType, ReportConfig, ReportFilters,
     ProjectMetrics, StaffMetrics, LocationMetrics, PerformanceMetrics
 )
+from app.middleware.auth import require_project_manager
 
 router = APIRouter()
 
@@ -21,7 +21,7 @@ async def get_project_metrics(
     start_date: Optional[date] = None,
     end_date: Optional[date] = None,
     db: Session = Depends(get_db),
-    _: bool = Depends(check_roles(["admin", "project_manager"]))
+    is_project_manager: bool = Depends(require_project_manager)
 ):
     return await AnalyticsService.get_project_metrics(db, project_id, start_date, end_date)
 
@@ -31,7 +31,7 @@ async def get_staff_metrics(
     start_date: Optional[date] = None,
     end_date: Optional[date] = None,
     db: Session = Depends(get_db),
-    _: bool = Depends(check_roles(["admin", "project_manager"]))
+    is_project_manager: bool = Depends(require_project_manager)
 ):
     return await AnalyticsService.get_staff_metrics(db, start_date, end_date)
 
@@ -41,7 +41,7 @@ def get_location_metrics(
     start_date: Optional[date] = None,
     end_date: Optional[date] = None,
     db: Session = Depends(get_db),
-    _: bool = Depends(check_roles(["admin", "project_manager"]))
+    is_project_manager: bool = Depends(require_project_manager)
 ):
     return AnalyticsService.get_location_metrics(db, start_date, end_date)
 
@@ -51,7 +51,7 @@ async def get_performance_metrics(
     start_date: Optional[date] = None,
     end_date: Optional[date] = None,
     db: Session = Depends(get_db),
-    _: bool = Depends(check_roles(["admin", "project_manager"]))
+    is_project_manager: bool = Depends(require_project_manager)
 ):
     return await AnalyticsService.get_performance_metrics(db, start_date, end_date)
 
@@ -61,7 +61,7 @@ async def generate_report(
     config: ReportConfig,
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
-    _: bool = Depends(check_roles(["admin", "project_manager"]))
+    is_project_manager: bool = Depends(require_project_manager)
 ):
     # Generate report asynchronously if scheduled or email delivery requested
     if config.schedule or config.recipient_emails:
@@ -80,7 +80,7 @@ async def generate_report(
 async def get_report(
     report_id: UUID,
     db: Session = Depends(get_db),
-    _: bool = Depends(check_roles(["admin", "project_manager"]))
+    is_project_manager: bool = Depends(require_project_manager)
 ):
     report = await AnalyticsService.get_report(db, report_id)
     if not report:
@@ -93,7 +93,7 @@ async def export_report(
     report_id: UUID,
     format: str = Query(..., enum=["csv", "excel", "pdf"]),
     db: Session = Depends(get_db),
-    _: bool = Depends(check_roles(["admin", "project_manager"]))
+    is_project_manager: bool = Depends(require_project_manager)
 ):
     export_file = await AnalyticsService.export_report(db, report_id, format)
     if not export_file:
@@ -104,6 +104,6 @@ async def export_report(
 @router.get("/dashboard")
 def get_dashboard_metrics(
     db: Session = Depends(get_db),
-    _: bool = Depends(check_roles(["admin", "project_manager"]))
+    is_project_manager: bool = Depends(require_project_manager)
 ):
     return AnalyticsService.get_dashboard_metrics(db)

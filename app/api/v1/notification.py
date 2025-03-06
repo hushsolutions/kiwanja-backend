@@ -4,8 +4,8 @@ from sqlalchemy.orm import Session
 from uuid import UUID
 
 from app.core.deps import get_db, get_pagination_params
-from app.middleware.auth import get_current_active_user, check_roles
-from app.models.profile import User
+from app.middleware.auth import get_current_active_staff
+from app.models.staff import Staff
 from app.schemas.notification import (
     NotificationCreate, NotificationUpdate, NotificationResponse, NotificationFilters
 )
@@ -41,7 +41,7 @@ async def notifications_websocket(
 async def create_notification(
     notification: NotificationCreate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(check_roles(["admin", "project_manager"]))
+    current_user: Staff = Depends(get_current_active_staff)
 ):
     return await NotificationService.create_notification(db, notification)
 
@@ -52,7 +52,7 @@ async def get_notifications(
     include_archived: bool = False,
     pagination: tuple[int, int] = Depends(get_pagination_params),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_active_user)
+    current_user: Staff = Depends(get_current_active_staff)
 ):
     skip, limit = pagination
     filters = NotificationFilters(
@@ -75,7 +75,7 @@ async def update_notification(
     notification_id: UUID,
     notification_update: NotificationUpdate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_active_user)
+    current_user: Staff = Depends(get_current_active_staff)
 ):
     updated = await NotificationService.update_notification(
         db, notification_id, notification_update
@@ -91,7 +91,7 @@ async def update_notification(
 @router.post("/mark-all-read")
 async def mark_all_notifications_read(
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_active_user)
+    current_user: Staff = Depends(get_current_active_staff)
 ):
     count = await NotificationService.mark_all_read(db, current_user.id)
     return {"marked_read": count}
@@ -101,7 +101,7 @@ async def mark_all_notifications_read(
 async def delete_notification(
     notification_id: UUID,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_active_user)
+    current_user: Staff = Depends(get_current_active_staff)
 ):
     success = await NotificationService.delete_notification(db, notification_id)
     if not success:

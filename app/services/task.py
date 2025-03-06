@@ -8,7 +8,7 @@ from app.models.associate_tables import staff_tasks
 from app.schemas.task import TaskCreate, TaskUpdate, TaskFilters, TaskCommentCreate, TaskCommentResponse, TaskResponse, TaskAssigneeResponse
 from app.services.project import ProjectService
 from app.models.staff import Staff
-from app.models.task import TaskAssignment, TaskComment
+
 class TaskService:
     @staticmethod
     def create_task(db: Session, task_data: TaskCreate, assigned_by: UUID) -> Task:

@@ -60,7 +60,7 @@ class LocationService:
             ).filter(Geofence.id == geofence.id).scalar()
 
             # Get previous location to determine entry/exit
-            prev_location = await db.query(LocationPoint).filter(
+            prev_location: LocationPoint = await db.query(LocationPoint).filter(
                 LocationPoint.staff_id == location_update.staff_id
             ).order_by(LocationPoint.timestamp.desc()).first()
 
@@ -111,7 +111,7 @@ class LocationService:
     ) -> Tuple[Staff, List[GeofenceAlert]]:
         # Update staff location
         point = f'POINT({location_update.coordinates.longitude} {location_update.coordinates.latitude})'
-        staff = await db.query(Staff).filter(Staff.id == staff_id).first()
+        staff: Staff = await db.query(Staff).filter(Staff.id == staff_id).first()
 
         if not staff:
             raise ValueError("Staff not found")
@@ -121,15 +121,26 @@ class LocationService:
             staff_id=staff_id,
             location=func.ST_GeographyFromText(point),
             accuracy=location_update.metadata.accuracy,
-            timestamp=datetime.now(),
             battery_level=location_update.metadata.battery_level,
-            is_moving=location_update.metadata.is_moving
+            is_moving=location_update.metadata.is_moving,
+            connection_status=location_update.metadata.connection_status,
+            speed=location_update.metadata.speed,
+            heading=location_update.metadata.heading,
+            altitude=location_update.metadata.altitude,
+            is_inside_geofence=True,
+            nearest_geofence_id=None,
+            latitude=location_update.coordinates.latitude,
+            longitude=location_update.coordinates.longitude,
+            accuracy_level=location_update.metadata.accuracy_level,
+            device_info=location_update.device_info,
+            network_info=location_update.network_info,
+            distance_from_last=0,
+            time_since_last=0
         )
         db.add(location_point)
 
         # Update staff current location
         staff.current_location = func.ST_GeographyFromText(point)
-        staff.last_location_update = datetime.now()
 
         # Check for geofence violations
         alerts = await LocationService.check_geofence_violations(db, location_update)
@@ -270,26 +281,16 @@ class LocationService:
         
     @staticmethod
     async def update_geofence(db: Session, geofence_id: UUID, geofence_data: GeofenceUpdate):
-        db_geofence = await db.query(Geofence).filter(
+        db_geofence: Geofence = await db.query(Geofence).filter(
             Geofence.id == geofence_id
         ).first()
         
         if not db_geofence:
             return None
             
-        # Update simple fields
-        if geofence_data.name is not None:
-            db_geofence.name = geofence_data.name
-        if geofence_data.type is not None:
-            db_geofence.type = geofence_data.type
-        if geofence_data.description is not None:
-            db_geofence.description = geofence_data.description
-        if geofence_data.radius is not None:
-            db_geofence.radius = geofence_data.radius
-        if geofence_data.alert_type is not None:
-            db_geofence.alert_type = geofence_data.alert_type
-        if geofence_data.is_active is not None:
-            db_geofence.is_active = geofence_data.is_active
+        for field, value in geofence_data.model_dump().items():
+            if value is not None and field != "coordinates":
+                setattr(db_geofence, field, value)
             
         # Update coordinates if provided
         if geofence_data.coordinates:

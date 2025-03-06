@@ -4,9 +4,11 @@ from jose import JWTError, jwt
 from passlib.context import CryptContext
 from sqlalchemy.orm import Session
 from app.core.config import settings
-from app.models.profile import User
+from app.models.profile import Profile
 from app.models.staff import Staff
 from app.schemas.auth import TokenData, UserCreate, UserLogin
+from fastapi import HTTPException
+from sqlalchemy.exc import IntegrityError
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
@@ -59,41 +61,51 @@ class AuthService:
             raise JWTError
 
     @staticmethod
-    def authenticate_user(db: Session, email: str, password: str) -> Optional[User]:
-        user: User = db.query(User).filter(User.email == email).first()
-        if not user:
+    def authenticate_user(db: Session, email: str, password: str) -> Optional[Staff]:
+        staff: Staff = db.query(Staff).filter(Staff.profile.email == email).first()
+        if not staff:
             return None
-        if not AuthService.verify_password(password, user.hashed_password):
+        if not AuthService.verify_password(password, staff.profile.hashed_password):
             return None
-        return user
+        return staff
 
     @staticmethod
-    def create_user(db: Session, user_create: UserCreate) -> User:
+    def create_user(db: Session, user_create: UserCreate) -> Staff:
         if user_create.password != user_create.confirm_password:
-            raise ValueError("Passwords do not match")
-        
-        # Check if user exists
-        existing_user = db.query(User).filter(User.email == user_create.email).first()
+            raise HTTPException(status_code=400, detail="Passwords do not match")
+
+        # Check if user already exists
+        existing_user = db.query(Profile).filter(Profile.email == user_create.email).first()
         if existing_user:
-            raise ValueError("Email already registered")
-        
-        db_user = User(
+            raise HTTPException(status_code=400, detail="Email already registered")
+
+        db_user = Profile(
             email=user_create.email,
             hashed_password=AuthService.get_password_hash(user_create.password),
             full_name=user_create.full_name,
-            role=user_create.role
         )
+
         db.add(db_user)
-        db.commit()
-        db.refresh(db_user)
+
+        try:
+            db.flush()
+            db.commit()
+            db.refresh(db_user)
+        except IntegrityError:
+            db.rollback()
+            raise HTTPException(status_code=500, detail="Database error while creating user")
+
         
         if hasattr(user_create, 'department') or hasattr(user_create, 'contact_info'):
+            db_user.contact_info = getattr(user_create, 'contact_info', None)
+
             staff = Staff(
-                user_id=db_user.id,
                 department=getattr(user_create, 'department', None),
-                contact_info=getattr(user_create, 'contact_info', None)
             )
+
+            db_user.staff = staff
+
             db.add(staff)
             db.commit()
         
-        return db_user
+        return staff

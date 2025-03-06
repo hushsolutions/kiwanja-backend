@@ -50,12 +50,12 @@ class LocationPoint(BaseModel):
 class Geofence(BaseModel):
     __tablename__ = "geofences"
 
-    project_id = Column(UUID(as_uuid=True), ForeignKey(
-        "projects.id", unique=True), nullable=False)
+    project_id = Column(UUID(as_uuid=True), ForeignKey("projects.id"), nullable=False, unique=True)
     name = Column(String, nullable=False)
     description = Column(String)
     latitude = Column(Float, nullable=False)
     longitude = Column(Float, nullable=False)
+    center = Column(Geography('POINT', srid=4326), nullable=False)
     radius = Column(Float, nullable=False)  # In meters
     is_active = Column(Boolean, default=True)
     type = Column(SQLEnum("work_site", "restricted",

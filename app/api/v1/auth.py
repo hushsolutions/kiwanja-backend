@@ -5,8 +5,9 @@ from jose import JWTError
 from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core.deps import get_db
-from app.middleware.auth import get_current_user
-from app.models.profile import User
+from app.middleware.auth import get_current_active_staff
+from app.models.profile import Profile
+from app.models.staff import Staff
 from app.schemas.auth import Token, UserCreate, UserResponse, UserLogin
 from app.services.auth import AuthService
 
@@ -14,14 +15,27 @@ router = APIRouter()
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="token")
 
 
-@router.post("/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
+@router.post("/register", status_code=status.HTTP_201_CREATED)
 def register(user_create: UserCreate, db: Session = Depends(get_db)):
     """
     Register a new user.
     """
     try:
-        user = AuthService.create_user(db, user_create)
-        return user
+        staff: Staff = AuthService.create_user(db, user_create)
+
+        # fit the user model to the response model
+        staff_response = {
+            "id": str(staff.id),
+            "email": staff.profile.email,
+            "full_name": staff.profile.full_name,
+            "role": staff.role,
+            "department": staff.department,
+            "contact_info": staff.profile.contact_info,
+            "is_active": staff.profile.is_active,
+            "created_at": staff.profile.created_at,
+            "updated_at": staff.profile.updated_at
+        }
+        return staff_response
     except ValueError as e:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -31,8 +45,8 @@ def register(user_create: UserCreate, db: Session = Depends(get_db)):
 
 @router.post("/login", response_model=Token)
 async def login(user_login: UserLogin, db: Session = Depends(get_db)):
-    user = AuthService.authenticate_user(db, user_login.email, user_login.password)
-    if not user:
+    staff: Staff = AuthService.authenticate_user(db, user_login.email, user_login.password)
+    if not staff:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Incorrect email or password",
@@ -41,10 +55,10 @@ async def login(user_login: UserLogin, db: Session = Depends(get_db)):
     
     # Generate tokens
     access_token = AuthService.create_access_token(
-        data={"sub": str(user.id), "role": user.role}
+        data={"sub": str(staff.id), "role": staff.role}
     )
     refresh_token = AuthService.create_refresh_token(
-        data={"sub": str(user.id)}
+        data={"sub": str(staff.id)}
     )
     
     # Return both tokens AND user data
@@ -53,15 +67,15 @@ async def login(user_login: UserLogin, db: Session = Depends(get_db)):
         "refresh_token": refresh_token,
         "token_type": "bearer",
         "user": {
-            "id": str(user.id),
-            "email": user.email,
-            "full_name": user.full_name,
-            "role": user.role,
-            "department": user.staff_profile.department,
-            "contact_info": user.staff_profile.contact_info,
-            "is_active": user.is_active,
-            "created_at": user.created_at,
-            "updated_at": user.updated_at
+            "id": str(staff.id),
+            "email": staff.profile.email,
+            "full_name": staff.profile.full_name,
+            "role": staff.role,
+            "department": staff.department,
+            "contact_info": staff.profile.contact_info,
+            "is_active": staff.profile.is_active,
+            "created_at": staff.profile.created_at,
+            "updated_at": staff.profile.updated_at
         }
     }
 
@@ -93,14 +107,14 @@ def refresh_token(token: str = Depends(oauth2_scheme)):
         )
     
 @router.get("/me", response_model=UserResponse)
-def get_current_user(current_user: User = Depends(get_current_user)):
+def get_current_user(current_staff: Staff = Depends(get_current_active_staff)):
     return UserResponse(
-        id=str(current_user.id),
-        email=current_user.email,
-        full_name=current_user.full_name,
-        role=current_user.role,
-        department=current_user.staff_profile.department,
-        contact_info=current_user.staff_profile.contact_info
+        id=str(current_staff.id),
+        email=current_staff.profile.email,
+        full_name=current_staff.profile.full_name,
+        role=current_staff.role,
+        department=current_staff.department,
+        contact_info=current_staff.profile.contact_info
     )
 
 # TODO: add logic for checking if a user can manage a specific project or task

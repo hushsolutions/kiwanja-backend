@@ -5,8 +5,8 @@ from uuid import UUID
 from typing import Optional
 
 from app.core.deps import get_db
-from app.middleware.auth import check_roles
-from app.models.profile import User
+from app.middleware.auth import get_current_active_staff, require_project_manager
+from app.models.staff import Staff
 from app.services.bulk_import_export import BulkImportExportService
 from app.core.my_celery import celery_app
 
@@ -18,7 +18,8 @@ async def import_staff(
     file: UploadFile = File(...),
     background_tasks: BackgroundTasks = None,
     db: Session = Depends(get_db),
-    current_user: User = Depends(check_roles(["admin", "project_manager"]))
+    is_project_manager: bool = Depends(require_project_manager),
+    current_user: Staff = Depends(get_current_active_staff)
 ):
     """Import staff from CSV or Excel file"""
     if file.content_type not in ["text/csv", "application/vnd.ms-excel",
@@ -48,7 +49,8 @@ async def import_tasks(
     file: UploadFile = File(...),
     background_tasks: BackgroundTasks = None,
     db: Session = Depends(get_db),
-    current_user: User = Depends(check_roles(["admin", "project_manager"]))
+    is_project_manager: bool = Depends(require_project_manager),
+    current_user: Staff = Depends(get_current_active_staff)
 ):
     """Import tasks from CSV or Excel file"""
     if file.content_type not in ["text/csv", "application/vnd.ms-excel",
@@ -76,7 +78,8 @@ async def import_tasks(
 async def export_staff(
     format: str = "csv",
     db: Session = Depends(get_db),
-    current_user: User = Depends(check_roles(["admin", "project_manager"]))
+    is_project_manager: bool = Depends(require_project_manager),
+    current_user: Staff = Depends(get_current_active_staff)
 ):
     """Export staff to CSV or Excel file"""
     if format not in ["csv", "excel"]:
@@ -99,7 +102,8 @@ async def export_tasks(
     project_id: Optional[UUID] = None,
     format: str = "csv",
     db: Session = Depends(get_db),
-    current_user: User = Depends(check_roles(["admin", "project_manager"]))
+    is_project_manager: bool = Depends(require_project_manager),
+    current_user: Staff = Depends(get_current_active_staff)
 ):
     """Export tasks to CSV or Excel file"""
     if format not in ["csv", "excel"]:
@@ -121,7 +125,9 @@ async def export_tasks(
 async def get_import_template(
     entity_type: str,
     format: str = "csv",
-    current_user: User = Depends(check_roles(["admin", "project_manager"]))
+    db: Session = Depends(get_db),
+    is_project_manager: bool = Depends(require_project_manager),
+    current_user: Staff = Depends(get_current_active_staff)
 ):
     """Get import template for various entity types"""
     if entity_type not in ["staff", "tasks"]:

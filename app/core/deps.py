@@ -47,10 +47,10 @@ def get_pagination_params(page: int = 1, page_size: int = 10) -> tuple[int, int]
     return skip, page_size
 
 #  create different pagination dependancies
-ten_items_per_page = Depends(get_pagination_params(page_size=10))
-twenty_items_per_page = Depends(get_pagination_params(page_size=20))
-fifty_items_per_page = Depends(get_pagination_params(page_size=50))
-hundred_items_per_page = Depends(get_pagination_params(page_size=100))
+ten_items_per_page = get_pagination_params(page_size=10)
+twenty_items_per_page = get_pagination_params(page_size=20)
+fifty_items_per_page = get_pagination_params(page_size=50)
+hundred_items_per_page = get_pagination_params(page_size=100)
 
 
 # Example usage in routes:
