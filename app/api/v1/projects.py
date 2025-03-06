@@ -13,6 +13,7 @@ from app.services.project import ProjectService
 from app.core.deps import get_db
 from app.middleware.auth import require_project_manager, get_current_active_staff
 from app.models.staff import Staff
+from app.models.project import Project
 router = APIRouter()
 
 @router.post("/", response_model=ProjectResponse, status_code=status.HTTP_201_CREATED)
@@ -23,7 +24,7 @@ def create_project(
     current_staff: Staff = Depends(get_current_active_staff)
 ):
     """Create a new project"""
-    project = ProjectService.create_project(db, project_data, current_staff)
+    project : Project = ProjectService.create_project(db, project_data, current_staff)
 
     # get the staff members in the project to fit the response model
     staff_members = project.staffs
@@ -47,6 +48,9 @@ def create_project(
         "end_date": project.end_date,
         "manager_id": project.manager_id,
         "members": staff_members_list,
+        "progress": project.progress,
+        "created_at": project.created_at,
+        "updated_at": project.updated_at,
     }   
     return project
 
@@ -94,6 +98,9 @@ def get_projects(
             "end_date": project.end_date,
             "manager_id": project.manager_id,
             "members": staff_members_list,
+            "progress": project.progress,
+            "created_at": project.created_at,
+            "updated_at": project.updated_at,
         }) 
 
     return {
@@ -117,7 +124,18 @@ def get_project(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Project not f   ound"
         )
-    # make project fit the response model
+   
+    # get the staff members in the project to fit the response model
+    staff_members = project.staffs
+    staff_members_list = []
+    for staff in staff_members:
+        staff_members_list.append({
+            "id": staff.id,
+            "full_name": staff.profile.full_name,
+            "email": staff.profile.email,
+        })
+
+     # make project fit the response model
     project = {
         "id": project.id,
         "name": project.name,
@@ -128,17 +146,11 @@ def get_project(
         "start_date": project.start_date,
         "end_date": project.end_date,
         "manager_id": project.manager_id,
+        "progress": project.progress,
+        "created_at": project.created_at,
+        "updated_at": project.updated_at,
     }
 
-    # get the staff members in the project to fit the response model
-    staff_members = project.staffs
-    staff_members_list = []
-    for staff in staff_members:
-        staff_members_list.append({
-            "id": staff.id,
-            "full_name": staff.profile.full_name,
-            "email": staff.profile.email,
-        })
     project["members"] = staff_members_list
 
     return project

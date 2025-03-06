@@ -1,4 +1,5 @@
 from typing import List, Optional
+from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 from uuid import UUID
@@ -7,7 +8,7 @@ from app.utils.response import PaginatedResponse
 from app.core.deps import get_db, get_pagination_params
 from app.middleware.auth import get_current_active_staff, require_project_manager
 from app.models.staff import Staff
-from app.models.task import Task
+from app.models.task import Task, Comment
 from app.schemas.task import (
     TaskCreate, TaskUpdate, TaskResponse,
     TaskCommentCreate, TaskCommentResponse,
@@ -42,20 +43,23 @@ def create_task(
             staff_dict["user_id"] = staff.id
             staff_dict["user_name"] = staff.profile.full_name
             staff_dict["user_email"] = staff.profile.email
-            staff_dict["created_at"] = staff.created_at.isoformat()
-            staff_dict['assigned_at'] = task.created_at.isoformat()
+            staff_dict["created_at"] = staff.created_at.isoformat() if isinstance(staff.created_at, datetime) else staff.created_at
+            staff_dict['assigned_at'] = staff.tasks[0].created_at.isoformat() if isinstance(staff.tasks[0].created_at, datetime) else staff.tasks[0].created_at 
             staffs_list.append(staff_dict)
 
-        comments = task.comment
-        comments_list: List[TaskCommentResponse] = []
-        for comment in comments:
+        comment: Comment = task.comment
+        # make the comment fit the response model
+        if comment:
             comment_dict = comment.__dict__
             comment_dict["created_at"] = comment.created_at.isoformat()
             comment_dict["user_id"] = comment.staff_id
             comment_dict["task_id"] = comment.task_id
             comment_dict["user_name"] = comment.staff.profile.full_name
             comment_dict["content"] = comment.content
-            comments_list.append(comment_dict)
+
+            comments_list: List[TaskCommentResponse] = [comment_dict]
+        else:
+            comments_list: List[TaskCommentResponse] = []
 
 
         # fit the response model
@@ -67,10 +71,10 @@ def create_task(
             "priority": task.priority,
             "due_date": task.due_date,
             "project_id": task.project_id,
-            "created_at": task.created_at.isoformat(),
-            "updated_at": task.updated_at.isoformat(),
+            "created_at": task.created_at.isoformat() if isinstance(task.created_at, datetime) else task.created_at,
+            "updated_at": task.updated_at.isoformat() if isinstance(task.updated_at, datetime) else task.updated_at,
             "assignees": staffs,
-            "comments": comments
+            "comments": comments_list
             }
         
         return task_response

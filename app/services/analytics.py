@@ -84,12 +84,28 @@ class AnalyticsService:
     @staticmethod
     def get_location_metrics(
         db: Session,
+        current_staff: Staff,
         start_date: Optional[date] = None,
         end_date: Optional[date] = None
     ) -> LocationMetrics:
+        
+        if not current_staff.managed_projects:
+            return LocationMetrics(
+                total_sites=0,
+                active_sites=0,
+                total_geofences=0,
+                staff_in_field=0,
+                geofence_violations=0,
+                average_field_time=0.0,
+                site_coverage=0.0
+            )
+        
+        project_ids = [project.id for project in current_staff.managed_projects]
+
+        site_query = db.query(Project).filter(Project.id.in_(project_ids))
+
         # Get active sites
-        site_query = db.query(Project).filter(Project.status == "active")
-        active_sites = site_query.count()
+        active_sites = site_query.filter(Project.status == "active").count()
 
         # Get staff in field
         staff_query = db.query(Staff).filter(

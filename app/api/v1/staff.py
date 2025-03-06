@@ -30,7 +30,7 @@ def create_staff_member(
         staff = StaffService.create_staff(db, current_staff, staff_data)
 
         # get the field_staff project
-        project = db.query(Project).filter(Project.id == staff.project_id).order_by(Project.created_at.desc()).first()
+        project: Project = staff.projects[0]
 
         # make staff fit the response model
         staff = {
@@ -126,7 +126,7 @@ def get_staff_member(
         )
     
     # get the current project of the staff
-    project = db.query(Project).filter(Project.id == staff.project_id).order_by(Project.created_at.desc()).first()
+    project: Project = staff.projects[0]
 
     staff = {
                 "id": staff.id,

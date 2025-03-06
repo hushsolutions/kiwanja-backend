@@ -10,7 +10,8 @@ from app.schemas.analytics import (
     TimeFrame, MetricType, ReportConfig, ReportFilters,
     ProjectMetrics, StaffMetrics, LocationMetrics, PerformanceMetrics
 )
-from app.middleware.auth import require_project_manager
+from app.middleware.auth import require_project_manager, get_current_active_staff
+from app.models.staff import Staff
 
 router = APIRouter()
 
@@ -31,7 +32,8 @@ async def get_staff_metrics(
     start_date: Optional[date] = None,
     end_date: Optional[date] = None,
     db: Session = Depends(get_db),
-    is_project_manager: bool = Depends(require_project_manager)
+    is_project_manager: bool = Depends(require_project_manager),
+    current_staff: Staff = Depends(get_current_active_staff)
 ):
     return await AnalyticsService.get_staff_metrics(db, start_date, end_date)
 
@@ -41,9 +43,10 @@ def get_location_metrics(
     start_date: Optional[date] = None,
     end_date: Optional[date] = None,
     db: Session = Depends(get_db),
-    is_project_manager: bool = Depends(require_project_manager)
+    is_project_manager: bool = Depends(require_project_manager),
+    current_staff: Staff = Depends(get_current_active_staff)
 ):
-    return AnalyticsService.get_location_metrics(db, start_date, end_date)
+    return AnalyticsService.get_location_metrics(db, current_staff, start_date, end_date)
 
 
 @router.get("/performance/metrics", response_model=PerformanceMetrics)
@@ -51,7 +54,8 @@ async def get_performance_metrics(
     start_date: Optional[date] = None,
     end_date: Optional[date] = None,
     db: Session = Depends(get_db),
-    is_project_manager: bool = Depends(require_project_manager)
+    is_project_manager: bool = Depends(require_project_manager),
+    current_staff: Staff = Depends(get_current_active_staff)
 ):
     return await AnalyticsService.get_performance_metrics(db, start_date, end_date)
 

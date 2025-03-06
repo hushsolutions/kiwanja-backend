@@ -46,9 +46,12 @@ class StaffService:
             profile_id=profile.id,
             role=staff_data.role,
             department=staff_data.department,
-            project_id=staff_data.project_id,
             status="active"
         )
+
+        # add staff to project
+        project = db.query(Project).filter(Project.id == staff_data.project_id).first()
+        project.staffs.append(staff)
 
         profile.staff = staff
 
@@ -119,7 +122,7 @@ class StaffService:
                 "updated_at": staff.updated_at,
                 "user_name": staff.profile.full_name,
                 "user_email": staff.profile.email,
-                "current_project": staff.project.name
+                "current_project": staff.projects[0].name
             }
             result.append(staff_dict)
 
@@ -236,8 +239,8 @@ class StaffService:
             },
             "current_status": {
                 "status": db_staff.status,
-                "current_project": db_staff.project_id,
-                "current_task": db_staff.current_task,
+                "current_project": db_staff.projects[0].name,
+                "current_task": db_staff.tasks[0].name,
                 "last_active": db_staff.updated_at
             }
         }

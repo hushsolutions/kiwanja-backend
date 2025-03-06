@@ -21,6 +21,7 @@ class ProjectService:
             location=project_data.location,
             start_date=project_data.start_date,
             end_date=project_data.end_date,
+            manager_id=staff.id
         )
 
         try:
@@ -30,7 +31,6 @@ class ProjectService:
             db.rollback()
             raise e
 
-        db_project.manager = staff
         db.commit()
         db.refresh(db_project)
         return db_project
@@ -128,7 +128,12 @@ class ProjectService:
         limit: int = 100
     ) -> Tuple[List[Project], int]:
         """Get projects with optional filtering"""
+        
+        if not current_staff.managed_projects:
+            return [], 0
+        
         project_ids = [project.id for project in current_staff.managed_projects]
+
 
         # Build filter conditions
         conditions = []
