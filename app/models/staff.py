@@ -17,9 +17,8 @@ class Staff(BaseModel):
 
     # Relationships
     notifications = relationship("Notification", back_populates="staff")
-    reports = relationship("Report", back_populates="staff")
-    metrics = relationship("PerformanceMetric", back_populates="staff")
-    assigned_tasks = relationship("Task", secondary=staff_tasks, back_populates="staff")
+    # reports = relationship("Report", back_populates="staff")
+    # metrics = relationship("PerformanceMetric", back_populates="staff")
     profile = relationship("Profile", back_populates="staff", uselist=False)
     comments = relationship("Comment", back_populates="staff")
     location_points = relationship("LocationPoint", back_populates="staff")
@@ -27,7 +26,7 @@ class Staff(BaseModel):
 
     # Many-to-Many Relationships
     projects = relationship("Project", secondary=staff_projects, back_populates="staffs")
-    tasks = relationship("Task", secondary=staff_tasks, back_populates="staff")
+    tasks = relationship("Task", secondary=staff_tasks, back_populates="staffs")
 
     # One-to-Many (Staff can manage multiple projects)
     managed_projects = relationship("Project", back_populates="manager")

@@ -62,7 +62,7 @@ def get_current_staff(
                 raise permissions_exception
 
         # Get staff from database
-        staff = db.query(Staff).filter(Staff.id == token_data.staff_id).first()
+        staff = db.query(Staff).filter(Staff.id == token_data.user_id).first()
         if staff is None:
             raise credentials_exception
 

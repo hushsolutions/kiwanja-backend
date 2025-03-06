@@ -51,6 +51,8 @@ class AuthService:
             payload = jwt.decode(
                 token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM]
             )
+
+            print(payload)
             user_id: str = payload.get("sub")
             role: str = payload.get("role")
             if user_id is None:
@@ -62,7 +64,7 @@ class AuthService:
 
     @staticmethod
     def authenticate_user(db: Session, email: str, password: str) -> Optional[Staff]:
-        staff: Staff = db.query(Staff).filter(Staff.profile.email == email).first()
+        staff: Staff = db.query(Profile).filter(Profile.email == email).first().staff
         if not staff:
             return None
         if not AuthService.verify_password(password, staff.profile.hashed_password):
@@ -85,6 +87,7 @@ class AuthService:
             full_name=user_create.full_name,
         )
 
+
         db.add(db_user)
 
         try:
@@ -101,6 +104,7 @@ class AuthService:
 
             staff = Staff(
                 department=getattr(user_create, 'department', None),
+                role=getattr(user_create, 'role', None),
             )
 
             db_user.staff = staff

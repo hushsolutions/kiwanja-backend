@@ -89,7 +89,7 @@ class StaffService:
         # Start query with filtering only 'field_staff' within the current staff's projects
         query = db.query(Staff).filter(
             Staff.role == "field_staff",  # Ensure only field staff are selected
-            Staff.project_id.in_(project_ids)  # Ensure staff belong to the same projects
+            Staff.projects.any(Project.id.in_(project_ids))  # Ensure staff belong to the same projects
         )
 
         # Apply additional filters

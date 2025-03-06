@@ -56,21 +56,22 @@ async def create_geofence(
         raise HTTPException(status_code=400, detail=str(e))
 
 
-# @router.get("/geofences", response_model=List[GeofenceResponse])
-# def list_geofences(
-#     project_id: Optional[UUID] = None,
-#     type: Optional[str] = None,
-#     active_only: bool = True,
-#     pagination: tuple[int, int] = Depends(get_pagination_params),
-#     db: Session = Depends(get_db),
-#     current_user: User = Depends(get_current_active_user)
-# ):
-#     """List all geofences with optional filtering."""
-#     skip, limit = pagination
-#     filters = GeofenceFilters(project_id=project_id,
-#                               type=type, active_only=active_only)
-#     geofences = LocationService.get_geofences(db, filters, skip, limit)
-#     return geofences
+@router.get("/geofences", response_model=List[GeofenceResponse])
+def list_geofences(
+    project_id: Optional[UUID] = None,
+    type: Optional[str] = None,
+    active_only: bool = True,
+    pagination: tuple[int, int] = Depends(get_pagination_params),
+    db: Session = Depends(get_db),
+    is_project_manager: bool = Depends(require_project_manager),
+    current_staff: Staff = Depends(get_current_active_staff)
+):
+    """List all geofences with optional filtering."""
+    skip, limit = pagination
+    filters = GeofenceFilters(project_id=project_id,
+                              type=type, active_only=active_only)
+    geofences = LocationService.get_geofences(db, filters, skip, limit)
+    return geofences
 
 
 # @router.get("/geofences/{geofence_id}", response_model=GeofenceResponse)

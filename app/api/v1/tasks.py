@@ -40,8 +40,8 @@ def create_task(
         for staff in staffs:
             staff_dict = staff.__dict__
             staff_dict["user_id"] = staff.id
-            staff_dict["user_name"] = staff.name
-            staff_dict["user_email"] = staff.email
+            staff_dict["user_name"] = staff.profile.full_name
+            staff_dict["user_email"] = staff.profile.email
             staff_dict["created_at"] = staff.created_at.isoformat()
             staff_dict['assigned_at'] = task.created_at.isoformat()
             staffs_list.append(staff_dict)
