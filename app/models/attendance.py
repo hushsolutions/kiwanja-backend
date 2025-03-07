@@ -1,4 +1,3 @@
-from datetime import datetime
 from sqlalchemy import Column, ForeignKey, Enum as SQLAEnum, Date, DateTime, String
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import relationship

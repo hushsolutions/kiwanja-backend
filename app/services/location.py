@@ -14,7 +14,7 @@ from app.core.websocket.location_connection_manager import location_manager
 
 class LocationService:
     @staticmethod
-    async def create_geofence(db: Session, geofence_data: GeofenceCreate) -> Geofence:
+    def create_geofence(db: Session, geofence_data: GeofenceCreate) -> Geofence:
         # Create geofence polygon/circle
         center_point = f'POINT({geofence_data.coordinates.longitude} {geofence_data.coordinates.latitude})'
 
@@ -30,8 +30,8 @@ class LocationService:
             alert_type=geofence_data.alert_type
         )
         db.add(db_geofence)
-        await db.commit()
-        await db.refresh(db_geofence)
+        db.commit()
+        db.refresh(db_geofence)
         return db_geofence
 
     @staticmethod
@@ -270,7 +270,7 @@ class LocationService:
         return await db.query(Geofence).filter(Geofence.id == geofence_id).first()
 
     @staticmethod
-    def get_geofences(db: Session, filters: GeofenceFilters, skip: int = 0, limit: int = 100):
+    def get_geofences(db: Session, filters: GeofenceFilters, skip: int = 0, limit: int = 100) -> List[Geofence]:
         query = db.query(Geofence)
         # Apply filters
         if filters.project_id:

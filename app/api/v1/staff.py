@@ -12,7 +12,9 @@ from app.schemas.staff import (
 )
 from app.models.project import Project
 from app.models.staff import Staff
+from app.models.location import LocationPoint as LocationPointModel
 from app.services.staff import StaffService
+from app.schemas.staff import LocationAccuracy, ConnectionStatus
 
 router = APIRouter()
 
@@ -227,7 +229,7 @@ async def update_staff_location(
 
 
 @router.post("/{staff_id}/attendance", response_model=AttendanceRecord)
-async def record_staff_attendance(
+def record_staff_attendance(
     staff_id: UUID,
     attendance_data: AttendanceRecord,
     db: Session = Depends(get_db),
@@ -241,9 +243,84 @@ async def record_staff_attendance(
             detail="Not authorized to record other staff attendance"
         )
 
-    attendance = await StaffService.record_attendance(db, attendance_data)
+    attendance = StaffService.record_attendance(db, current_staff, attendance_data)
+
+    # get latest location point
+    latest_location = db.query(LocationPointModel).filter(LocationPointModel.staff_id == staff_id).order_by(LocationPointModel.created_at.desc()).first()
+
+    # make attendance fit the response model
+    attendance = {
+        "id": attendance.id,
+        "staff_id": attendance.staff_id,
+        "date": attendance.date,
+        "check_in": attendance.check_in,
+        "check_out": attendance.check_out,
+        "status": attendance.status,
+        "location": {
+            "latitude": latest_location.latitude,
+            "longitude": latest_location.longitude,
+            "accuracy": latest_location.accuracy,
+            "accuracy_level": latest_location.accuracy_level,
+            "timestamp": latest_location.updated_at,
+            "battery_level": latest_location.battery_level,
+            # "connection_status": latest_location.connection_status,
+            # "speed": latest_location.speed,
+            # "heading": latest_location.heading,
+            # "altitude": latest_location.altitude,
+        }   ,
+        "notes": attendance.notes
+    }       
     return attendance
 
+# update attendance
+@router.put("/{staff_id}/attendance", response_model=AttendanceRecord)
+def update_attendance(
+    staff_id: UUID,
+    attendance_data: AttendanceRecord,
+    db: Session = Depends(get_db),
+    is_field_staff: bool = Depends(require_field_staff),
+    current_staff: Staff = Depends(get_current_active_staff)
+):
+    """Update attendance."""
+    if current_staff.id != staff_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Not authorized to update other staff attendance"
+        )
+    
+    attendance = StaffService.update_attendance(db, current_staff, attendance_data)
+    if not attendance:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Attendance record not found"
+        )
+    
+    # get latest location point
+    latest_location = db.query(LocationPointModel).filter(LocationPointModel.staff_id == staff_id).order_by(LocationPointModel.created_at.desc()).first()
+    
+    # make attendance fit the response model
+    attendance = {
+        "id": attendance.id,
+        "staff_id": attendance.staff_id,
+        "date": attendance.date,
+        "check_in": attendance.check_in,
+        "check_out": attendance.check_out,
+        "status": attendance.status,
+        "location": {
+            "latitude": latest_location.latitude if latest_location else 0,
+            "longitude": latest_location.longitude if latest_location else 0,
+            "accuracy": latest_location.accuracy if latest_location else 0,
+            "accuracy_level": latest_location.accuracy_level if latest_location else LocationAccuracy.HIGH,
+            "timestamp": latest_location.updated_at if latest_location else datetime.now(),
+            "battery_level": latest_location.battery_level if latest_location else 100,
+            "connection_status": latest_location.connection_status if latest_location else ConnectionStatus.ONLINE,
+            # "speed": latest_location.speed,   
+            # "heading": latest_location.heading,
+            # "altitude": latest_location.altitude,
+        },
+        "notes": attendance.notes
+    }   
+    return attendance
 
 @router.get("/{staff_id}/attendance/history")
 async def get_attendance_history(

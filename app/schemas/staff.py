@@ -16,6 +16,12 @@ class LocationAccuracy(str, Enum):
     LOW = "low"
 
 
+
+class ConnectionStatus(str, Enum):
+    ONLINE = "online"
+    OFFLINE = "offline"
+    UNSTABLE = "unstable"
+
 class LocationPoint(BaseModel):
     latitude: float = Field(..., ge=-90, le=90)
     longitude: float = Field(..., ge=-180, le=180)
@@ -24,6 +30,10 @@ class LocationPoint(BaseModel):
     timestamp: datetime
     battery_level: Optional[int] = Field(None, ge=0, le=100)
     is_moving: Optional[bool] = None
+    connection_status: Optional[ConnectionStatus] = None
+    speed: Optional[float] = None
+    heading: Optional[float] = None
+    altitude: Optional[float] = None    
 
 
 class StaffBase(BaseModel):

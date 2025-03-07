@@ -7,6 +7,7 @@ from datetime import datetime
 from app.core.deps import get_db, get_pagination_params
 from app.middleware.auth import get_current_active_staff, require_project_manager
 from app.models.staff import Staff
+from app.models.location import Geofence
 from app.schemas.location import (
     GeofenceCreate, GeofenceUpdate, LocationUpdate,
     GeofenceResponse, GeofenceFilters
@@ -43,7 +44,7 @@ async def update_staff_location(
 
 
 @router.post("/geofences", response_model=GeofenceResponse)
-async def create_geofence(
+def create_geofence(
     geofence: GeofenceCreate,
     db: Session = Depends(get_db),
     is_project_manager: bool = Depends(require_project_manager),
@@ -51,7 +52,27 @@ async def create_geofence(
 ):
     """Create a new geofence area."""
     try:
-        return await LocationService.create_geofence(db, geofence)
+        geofence: Geofence = LocationService.create_geofence(db, geofence)
+        # Transform the database model to match the expected response schema
+        response_geofence = {
+            "id": geofence.id,
+            "name": geofence.name,
+            "description": geofence.description,
+            "type": geofence.type,
+            "project_id": geofence.project_id,
+            "coordinates": {
+                "latitude": geofence.latitude,
+                "longitude": geofence.longitude
+            },
+            "radius": geofence.radius,
+            "is_active": geofence.is_active,
+            "alert_type": geofence.alert_type,
+            "created_at": geofence.created_at,
+            "updated_at": geofence.updated_at,
+            "current_occupants": getattr(geofence, 'current_occupants', 0)
+        }
+        
+        return response_geofence
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
@@ -71,7 +92,29 @@ def list_geofences(
     filters = GeofenceFilters(project_id=project_id,
                               type=type, active_only=active_only)
     geofences = LocationService.get_geofences(db, filters, skip, limit)
-    return geofences
+    
+    # Transform the database model to match the expected response schema
+    response_geofences = []
+    for geofence in geofences:
+        response_geofences.append({
+            "id": geofence.id,
+            "name": geofence.name,
+            "description": geofence.description,
+            "type": geofence.type,
+            "project_id": geofence.project_id,
+            "coordinates": {
+                "latitude": geofence.latitude,
+                "longitude": geofence.longitude
+            },
+            "radius": geofence.radius,
+            "is_active": geofence.is_active,
+            "alert_type": geofence.alert_type,
+            "created_at": geofence.created_at,
+            "updated_at": geofence.updated_at,
+            "current_occupants": getattr(geofence, 'current_occupants', 0)
+        })
+    
+    return response_geofences
 
 
 # @router.get("/geofences/{geofence_id}", response_model=GeofenceResponse)

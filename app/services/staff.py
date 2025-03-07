@@ -174,23 +174,48 @@ class StaffService:
         return db_staff
 
     @staticmethod
-    async def record_attendance(
+    def record_attendance(
         db: Session,
+        current_staff: Staff,
         attendance_data: AttendanceRecord
     ) -> AttendanceRecord:
         # Create attendance record
-        db_attendance = Attendance(
+        db_attendance : Attendance = Attendance(
             staff_id=attendance_data.staff_id,
             date=attendance_data.date,
             check_in=attendance_data.check_in,
             check_out=attendance_data.check_out,
             status=attendance_data.status,
-            location=attendance_data.location,
             notes=attendance_data.notes
         )
+        # update staff location
+        current_staff.current_location = func.ST_GeographyFromText(f'POINT({attendance_data.location.longitude} {attendance_data.location.latitude})')
+
+        # update location history
+        location_history = LocationPoint(
+            latitude=attendance_data.location.latitude,
+            longitude=attendance_data.location.longitude,
+            accuracy=attendance_data.location.accuracy,
+            accuracy_level=attendance_data.location.accuracy_level,
+            battery_level=attendance_data.location.battery_level,
+            connection_status=attendance_data.location.connection_status,
+            # speed=attendance_data.location.speed,
+            # heading=attendance_data.location.heading,
+            # altitude=attendance_data.location.altitude,
+            # is_moving=attendance_data.location.is_moving,   
+            # is_inside_geofence=attendance_data.location.is_inside_geofence,
+            # nearest_geofence_id=attendance_data.location.nearest_geofence_id,
+            # device_info=attendance_data.location.device_info,
+            # network_info=attendance_data.location.network_info,
+            # distance_from_last=attendance_data.location.distance_from_last,
+            # time_since_last=attendance_data.location.time_since_last,
+        )   
+        current_staff.location_points.append(location_history)
+        db.add(location_history)
+
         db.add(db_attendance)
-        await db.commit()
-        await db.refresh(db_attendance)
+        db.commit()
+        db.refresh(db_attendance)
         return db_attendance
 
     @staticmethod
@@ -246,7 +271,7 @@ class StaffService:
         }
     
     @staticmethod
-    async def get_attendance_history(db: Session, staff_id: UUID, start_date: Optional[datetime] = None, end_date: Optional[datetime] = None):
+    async def get_attendance_history(db: Session, staff_id: UUID, start_date: Optional[datetime] = None, end_date: Optional[datetime] = None) -> List[Attendance]:
         query = db.query(Attendance).filter(
             Attendance.staff_id == staff_id
         )
@@ -347,3 +372,19 @@ class StaffService:
             result.append(staff_dict)
             
         return result
+    
+    @staticmethod
+    def update_attendance(db: Session, current_staff: Staff, attendance_data: AttendanceRecord):
+        # get latest attendance record
+        db_attendance = db.query(Attendance).filter(Attendance.staff_id == current_staff.id).order_by(Attendance.date.desc()).first()
+        if not db_attendance:
+            return None
+        
+        db_attendance.status = attendance_data.status   
+        db_attendance.check_in = attendance_data.check_in
+        db_attendance.check_out = attendance_data.check_out
+        db_attendance.notes = attendance_data.notes
+
+        db.commit()
+        db.refresh(db_attendance)
+        return db_attendance
