@@ -21,8 +21,11 @@ class LocationService:
         db_geofence = Geofence(
             project_id=geofence_data.project_id,
             name=geofence_data.name,
+            description=geofence_data.description,
             type=geofence_data.type,
             center=func.ST_GeographyFromText(center_point),
+            latitude=geofence_data.coordinates.latitude,
+            longitude=geofence_data.coordinates.longitude,
             radius=geofence_data.radius,
             alert_type=geofence_data.alert_type
         )
