@@ -111,18 +111,52 @@ class StaffService:
         # Build the response list
         result = []
         for staff in staff_members:
+            # Handle the current_location field
+            current_location = None
+            if staff.current_location is not None:
+                # Default values if location data isn't available
+                current_location = {
+                    "latitude": 0.0,
+                    "longitude": 0.0,
+                    "accuracy": 10.0,
+                    "accuracy_level": "MEDIUM",
+                    "timestamp": datetime.now().isoformat(),
+                    "battery_level": 100,
+                    "is_moving": False
+                }
+                
+                # Try to extract coordinates if possible
+                try:
+                    # Get latest location point for more details
+                    latest_point = db.query(LocationPoint).filter(
+                        LocationPoint.staff_id == staff.id
+                    ).order_by(LocationPoint.created_at.desc()).first()
+                    
+                    if latest_point:
+                        current_location = {
+                            "latitude": latest_point.latitude,
+                            "longitude": latest_point.longitude,
+                            "accuracy": latest_point.accuracy,
+                            "accuracy_level": latest_point.accuracy_level,
+                            "timestamp": latest_point.created_at.isoformat(),
+                            "battery_level": latest_point.battery_level or 100,
+                            "is_moving": latest_point.is_moving or False
+                        }
+                except Exception as e:
+                    print(f"Error extracting location data: {e}")
+            
             staff_dict = {
                 "id": staff.id,
-                "user_id": staff.id ,
+                "user_id": staff.id,
                 "status": staff.status,
-                "current_location": staff.current_location,
+                "current_location": current_location,
                 "department": staff.department,
                 "contact_info": staff.profile.contact_info,
                 "created_at": staff.created_at,
                 "updated_at": staff.updated_at,
                 "user_name": staff.profile.full_name,
                 "user_email": staff.profile.email,
-                "current_project": staff.projects[0].name
+                "current_project": staff.projects[0].name if staff.projects else None
             }
             result.append(staff_dict)
 

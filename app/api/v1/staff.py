@@ -82,6 +82,7 @@ def get_staff_list(
     )
     
     staff_members, total = StaffService.get_staff_list(db, current_staff, filters, skip, limit)
+    print(staff_members, "staff_members")
     
     # Return the data in the expected format
     return {
