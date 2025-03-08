@@ -68,7 +68,7 @@ class NotificationService:
         return db_notification
 
     @staticmethod
-    async def get_notifications(
+    def get_notifications(
         db: Session,
         filters: NotificationFilters,
         skip: int = 0,
@@ -77,22 +77,22 @@ class NotificationService:
         query = db.query(Notification)
 
         if filters.user_id:
-            query = query.filter(Notification.user_id == filters.user_id)
-        if filters.type:
+            query = query.filter(Notification.staff_id == filters.user_id)
+        if filters.type is not None:
             query = query.filter(Notification.type == filters.type)
-        if filters.priority:
+        if filters.priority is not None:
             query = query.filter(Notification.priority == filters.priority)
         if filters.read is not None:
             query = query.filter(Notification.read == filters.read)
         if filters.archived is not None:
             query = query.filter(Notification.archived == filters.archived)
-        if filters.from_date:
+        if filters.from_date is not None:
             query = query.filter(Notification.created_at >= filters.from_date)
-        if filters.to_date:
+        if filters.to_date is not None:
             query = query.filter(Notification.created_at <= filters.to_date)
 
-        total = await query.count()
-        notifications = await query.order_by(Notification.created_at.desc()).offset(skip).limit(limit).all()
+        total = query.count()
+        notifications = query.order_by(Notification.created_at.desc()).offset(skip).limit(limit).all()
 
         return notifications, total
 

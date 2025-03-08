@@ -4,13 +4,20 @@ from uuid import UUID
 import json
 import uuid
 from typing import Optional
+from typing import Optional, Dict, Set
+from app.middleware.auth import get_current_active_staff_ws
 
 from app.core.deps import get_db
 from app.core.websocket.location_connection_manager import location_manager
 from app.services.location import LocationService
 from app.schemas.location import LocationUpdate
+from datetime import datetime
 
 router = APIRouter()
+
+# Store connections for different user types
+viewer_connections: Dict[str, Dict] = {}  # Project managers viewing map
+staff_connections: Dict[str, Dict] = {}   # Field staff sending updates
 
 @router.websocket("/ws/map/viewer")
 async def map_viewer_websocket(
@@ -22,10 +29,31 @@ async def map_viewer_websocket(
     radius: Optional[float] = None,
     status: Optional[str] = None
 ):
-    """WebSocket endpoint for map viewers to receive real-time location updates"""
-    viewer_id = str(uuid.uuid4())
+    """
+    WebSocket endpoint for real-time location tracking.
+    Supports both:
+    - Project managers viewing staff locations
+    - Field staff sending their location updates
+    """
+    # Generate a unique connection ID
+    connection_id = str(uuid.uuid4())
     
-    # Prepare filters
+    # Accept the connection
+    await websocket.accept()
+    
+    # Get current staff if authenticated
+    staff = None
+    try:
+        staff = await get_current_active_staff_ws(websocket, db)
+    except Exception as e:
+        print(f"Authentication error: {str(e)}")
+        # We'll still allow the connection, but with limited capabilities
+    
+    # Determine user type based on role
+    is_field_staff = staff and staff.role == "field_staff"
+    is_project_manager = staff and staff.role in ["admin", "project_manager"]
+    
+    # Prepare filters for project managers
     filters = {}
     if project_id:
         filters["project_id"] = project_id
@@ -36,38 +64,176 @@ async def map_viewer_websocket(
     
     if status:
         filters["status"] = status
-    
-    # Connect the viewer
-    await location_manager.connect_map_viewer(websocket, viewer_id, filters)
-    
-    try:
-        # Get initial staff locations
-        initial_locations = await location_manager.get_initial_staff_locations(db, filters)
-        await location_manager.broadcast_initial_locations(viewer_id, initial_locations)    
-
         
-        # Listen for filter updates from the client
-        while True:
-            data = await websocket.receive_text()
-            try:
-                message = json.loads(data)
-                
-                # Update filters
-                if message.get("type") == "update_filters":
-                    new_filters = message.get("filters", {})
-                    if viewer_id in location_manager.map_viewers:
-                        location_manager.map_viewers[viewer_id]["filters"] = new_filters
+    try:
+        if is_field_staff:
+            # Store field staff connection
+            staff_connections[connection_id] = {
+                "websocket": websocket,
+                "staff_id": staff.id,
+                "connected_at": datetime.now()
+            }
+            
+            print(f"Field staff connected: {staff.id}")
+            
+            # Process location updates from field staff
+            while True:
+                data = await websocket.receive_text()
+                try:
+                    message = json.loads(data)
+                    
+                    # Handle location update from field staff
+                    if message.get("type") == "location_update":
+                        location_data = message.get("location", {})
+                        staff_id = staff.id
                         
-                        # Send new initial locations based on updated filters
-                        new_locations = await location_manager.get_initial_staff_locations(db, new_filters)
-                        await location_manager.broadcast_initial_locations(viewer_id, new_locations)
-            except json.JSONDecodeError:
-                pass
+                        # Create LocationUpdate object
+                        location_update = LocationUpdate(
+                            staff_id=staff_id,
+                            coordinates={
+                                "latitude": location_data.get("latitude"),
+                                "longitude": location_data.get("longitude")
+                            },
+                            metadata={
+                                "accuracy": location_data.get("accuracy", 0),
+                                "accuracy_level": location_data.get("accuracy_level", "LOW"),
+                                "battery_level": location_data.get("battery_level"),
+                                "connection_status": location_data.get("connection_status", "ONLINE"),
+                                "speed": location_data.get("speed"),
+                                "heading": location_data.get("heading"),
+                                "altitude": location_data.get("altitude"),
+                                "is_moving": location_data.get("is_moving", False)
+                            },
+                            timestamp=datetime.now(),
+                            project_id=message.get("project_id")
+                        )
+                        
+                        # Update the staff location in the database
+                        staff, alerts = await LocationService.update_staff_location(
+                            db, staff_id, location_update
+                        )
+                        
+                        # Broadcast to all project managers who are viewing the map
+                        for viewer_id, viewer_data in list(viewer_connections.items()):
+                            viewer_websocket = viewer_data["websocket"]
+                            viewer_filters = viewer_data.get("filters", {})
+                            
+                            # Check if this update should be sent to this viewer based on filters
+                            should_send = True
+                            
+                            # Filter by project if specified
+                            if viewer_filters.get("project_id") and str(location_update.project_id) != str(viewer_filters["project_id"]):
+                                should_send = False
+                            
+                            # Filter by radius if specified
+                            if should_send and viewer_filters.get("radius") and viewer_filters.get("center"):
+                                center = viewer_filters["center"]
+                                radius = viewer_filters["radius"]
+                                
+                                # Calculate distance
+                                dx = center["latitude"] - location_update.coordinates.latitude
+                                dy = center["longitude"] - location_update.coordinates.longitude
+                                distance = (dx**2 + dy**2)**0.5 * 111000  # Rough conversion to meters
+                                
+                                if distance > radius:
+                                    should_send = False
+                            
+                            if should_send:
+                                try:
+                                    # Format message for viewers
+                                    broadcast_message = {
+                                        "type": "location_update",
+                                        "staff_id": str(staff_id),
+                                        "location": {
+                                            "latitude": location_update.coordinates.latitude,
+                                            "longitude": location_update.coordinates.longitude,
+                                            "accuracy": location_update.metadata.accuracy,
+                                            "accuracy_level": location_update.metadata.accuracy_level,
+                                            "battery_level": location_update.metadata.battery_level,
+                                            "is_moving": location_update.metadata.is_moving,
+                                            "timestamp": datetime.now().isoformat(),
+                                        },
+                                        "project_id": str(location_update.project_id) if location_update.project_id else None,
+                                        "alerts": [alert.dict() for alert in (alerts or [])],
+                                    }
+                                    
+                                    await viewer_websocket.send_json(broadcast_message)
+                                except Exception as e:
+                                    print(f"Error broadcasting to viewer {viewer_id}: {str(e)}")
+                                    del viewer_connections[viewer_id]
+                        
+                        # Acknowledge update to field staff
+                        await websocket.send_json({
+                            "type": "location_update_ack",
+                            "timestamp": datetime.now().isoformat(),
+                            "success": True
+                        })
+                        
+                except json.JSONDecodeError:
+                    print("Invalid JSON received")
+                except Exception as e:
+                    print(f"Error processing field staff message: {str(e)}")
+        
+        else:
+            # This is a project manager or other viewer
+            viewer_connections[connection_id] = {
+                "websocket": websocket,
+                "filters": filters,
+                "connected_at": datetime.now(),
+                "staff_id": staff.id if staff else None
+            }
+            
+            print(f"Map viewer connected: {connection_id}")
+            
+            # Get initial staff locations
+            initial_locations = await LocationService.get_initial_staff_locations(db, filters)
+            
+            # Send initial locations to viewer
+            await websocket.send_json({
+                "type": "initial_locations",
+                "locations": initial_locations,
+                "timestamp": datetime.now().isoformat()
+            })
+            
+            # Listen for filter updates from viewer
+            while True:
+                data = await websocket.receive_text()
+                try:
+                    message = json.loads(data)
+                    
+                    # Update filters
+                    if message.get("type") == "update_filters":
+                        new_filters = message.get("filters", {})
+                        if connection_id in viewer_connections:
+                            viewer_connections[connection_id]["filters"] = new_filters
+                            
+                            # Send new initial locations based on updated filters
+                            new_locations = await LocationService.get_initial_staff_locations(db, new_filters)
+                            await websocket.send_json({
+                                "type": "initial_locations",
+                                "locations": new_locations,
+                                "timestamp": datetime.now().isoformat()
+                            })
+                except json.JSONDecodeError:
+                    print("Invalid JSON received")
+                except Exception as e:
+                    print(f"Error processing viewer message: {str(e)}")
+    
     except WebSocketDisconnect:
-        location_manager.disconnect_map_viewer(viewer_id)
+        print(f"WebSocket disconnected: {connection_id}")
+        # Clean up the connection
+        if connection_id in staff_connections:
+            del staff_connections[connection_id]
+        if connection_id in viewer_connections:
+            del viewer_connections[connection_id]
     except Exception as e:
-        print(f"Error in map viewer websocket: {str(e)}")
-        location_manager.disconnect_map_viewer(viewer_id)
+        print(f"Error in WebSocket handler: {str(e)}")
+        # Clean up the connection
+        if connection_id in staff_connections:
+            del staff_connections[connection_id]
+        if connection_id in viewer_connections:
+            del viewer_connections[connection_id]
+
 
 @router.websocket("/ws/location/staff/{staff_id}")
 async def staff_location_websocket(

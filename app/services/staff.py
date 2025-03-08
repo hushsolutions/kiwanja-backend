@@ -15,7 +15,7 @@ from app.schemas.staff import (
     StaffCreate, StaffUpdate, StaffLocation,
     StaffFilters, AttendanceRecord
 )
-
+from app.services.auth import AuthService
 
 class StaffService:
     @staticmethod
@@ -29,7 +29,7 @@ class StaffService:
         profile = Profile(
             email=staff_data.email,
             full_name=staff_data.full_name,
-            hashed_password=hashlib.sha256(staff_data.password.encode()).hexdigest(),
+            hashed_password=AuthService.get_password_hash(staff_data.password),
             contact_info=staff_data.contact_info
         )
         # dont save user to db yet

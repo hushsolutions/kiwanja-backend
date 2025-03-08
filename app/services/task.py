@@ -369,3 +369,64 @@ class TaskService:
             "assignees_count": assignees_count,
             "last_updated": task.updated_at
         }
+    
+    @staticmethod
+    def get_field_staff_tasks(
+        db: Session,
+        filters: TaskFilters,
+        current_staff: Staff,
+        skip: int = 0,
+        limit: int = 100
+    ) -> Tuple[List[Task], int]:
+        """Get tasks assigned to a specific field staff member with filtering options."""
+        # Start with a base query that joins the assigned staff and comments
+        query = db.query(Task).\
+            options(joinedload(Task.staffs).joinedload(Staff.profile)).\
+            options(joinedload(Task.comment).joinedload(Comment.staff)).\
+            join(staff_tasks).\
+            filter(staff_tasks.c.staff_id == current_staff.id)  # Only tasks assigned to this staff
+
+        # Apply additional filters
+        if filters.search:
+            search = f"%{filters.search}%"
+            query = query.filter(
+                or_(
+                    Task.title.ilike(search),
+                    Task.description.ilike(search)
+                )
+            )
+        if filters.status:
+            query = query.filter(Task.status == filters.status)
+        if filters.priority:
+            query = query.filter(Task.priority == filters.priority)
+        if filters.due_date:
+            query = query.filter(Task.due_date <= filters.due_date)
+        if filters.project_id:
+            query = query.filter(Task.project_id == filters.project_id)
+
+        # Get total count for pagination
+        total = query.count()
+
+        # Apply pagination
+        query = query.offset(skip).limit(limit)
+
+        # Execute and get the tasks with their relationships loaded
+        tasks = query.all()
+        
+        # Format the datetime fields to ISO format strings
+        for task in tasks:
+            task.created_at_str = task.created_at.isoformat() if task.created_at else None
+            task.updated_at_str = task.updated_at.isoformat() if task.updated_at else None
+        
+        return tasks, total
+
+    @staticmethod
+    def get_tasks_for_staff(db: Session, current_staff: Staff, skip: int = 0, limit: int = 100) -> Tuple[List[TaskResponse], int]:
+        """Get tasks for a current staff field staff"""
+        query = db.query(Task).join(staff_tasks).filter(
+            staff_tasks.c.staff_id == current_staff.id
+        )
+        total = query.count()
+        query = query.offset(skip).limit(limit)
+        tasks = query.all()
+        return tasks, total

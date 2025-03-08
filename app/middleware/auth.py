@@ -1,5 +1,5 @@
 from typing import List, Optional, Callable
-from fastapi import Depends, HTTPException, Security, status
+from fastapi import Depends, HTTPException, Security, status, WebSocket
 from fastapi.security import OAuth2PasswordBearer, SecurityScopes
 from jose import JWTError
 from sqlalchemy.orm import Session
@@ -202,3 +202,35 @@ async def can_manage_task(
 #             detail="You don't have permission to manage this project"
 #         )
 #     # Update project logic here
+
+
+
+# Authentication helper for WebSockets
+async def get_current_active_staff_ws(websocket: WebSocket, db: Session):
+    """Extract staff info from WebSocket connection"""
+    # Get token from query params or headers
+    token = None
+    if "token" in websocket.query_params:
+        token = websocket.query_params["token"]
+    elif "authorization" in websocket.headers:
+        auth_header = websocket.headers["authorization"]
+        if auth_header.startswith("Bearer "):
+            token = auth_header.replace("Bearer ", "")
+            
+    if not token:
+        return None
+        
+    try:
+        token_data = AuthService.decode_token(token)
+        if not token_data:
+            return None
+            
+        # Get staff from database
+        staff = db.query(Staff).filter(Staff.id == token_data.user_id).first()
+        if not staff or not staff.profile.is_active:
+            return None
+            
+        return staff
+    except Exception as e:
+        print(f"Authentication error: {str(e)}")
+        return None

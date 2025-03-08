@@ -60,10 +60,10 @@ class NotificationResponse(BaseModel):
 
 
 class NotificationFilters(BaseModel):
-    user_id: Optional[UUID]
-    type: Optional[NotificationType]
-    priority: Optional[NotificationPriority]
-    read: Optional[bool]
-    archived: Optional[bool]
-    from_date: Optional[datetime]
-    to_date: Optional[datetime]
+    user_id: Optional[UUID] = None
+    type: Optional[NotificationType] = None
+    priority: Optional[NotificationPriority] = None
+    read: Optional[bool] = None
+    archived: Optional[bool] = None
+    from_date: Optional[datetime] = None
+    to_date: Optional[datetime] = None

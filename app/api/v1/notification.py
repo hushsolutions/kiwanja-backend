@@ -46,27 +46,30 @@ async def create_notification(
     return await NotificationService.create_notification(db, notification)
 
 
-@router.get("/", response_model=List[NotificationResponse])
-async def get_notifications(
+@router.get("/", response_model=None)
+def get_notifications(
     unread_only: bool = False,
     include_archived: bool = False,
     pagination: tuple[int, int] = Depends(get_pagination_params),
     db: Session = Depends(get_db),
-    current_user: Staff = Depends(get_current_active_staff)
+    current_staff: Staff = Depends(get_current_active_staff)
 ):
     skip, limit = pagination
     filters = NotificationFilters(
-        user_id=current_user.id,
+        user_id=current_staff.id,
         read=False if unread_only else None,
         archived=None if include_archived else False
     )
-    notifications, total = await NotificationService.get_notifications(
+    notifications, total = NotificationService.get_notifications(
         db, filters, skip, limit
     )
+
+    unread_count = sum(1 for n in notifications if not n.read)
+
     return {
         "items": notifications,
         "total": total,
-        "unread_count": len([n for n in notifications if not n.read])
+        "unread_count": unread_count
     }
 
 
