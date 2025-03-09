@@ -5,7 +5,7 @@ from uuid import UUID
 from datetime import datetime
 
 from app.core.deps import get_db, get_pagination_params
-from app.middleware.auth import get_current_active_staff, require_project_manager
+from app.middleware.auth import get_current_active_staff, require_project_manager, require_field_staff
 from app.models.staff import Staff
 from app.models.location import Geofence
 from app.schemas.location import (
@@ -87,11 +87,11 @@ def list_geofences(
     is_project_manager: bool = Depends(require_project_manager),
     current_staff: Staff = Depends(get_current_active_staff)
 ):
-    """List all geofences with optional filtering."""
+    """List all geofences with optional filtering.scope to project_id if project_manager"""
     skip, limit = pagination
     filters = GeofenceFilters(project_id=project_id,
                               type=type, active_only=active_only)
-    geofences = LocationService.get_geofences(db, filters, skip, limit)
+    geofences = LocationService.get_geofences(db, current_staff, filters, skip, limit)
     
     # Transform the database model to match the expected response schema
     response_geofences = []
@@ -116,6 +116,35 @@ def list_geofences(
     
     return response_geofences
 
+# get geofences starting from logged in staff
+@router.get("/geofences/staff", response_model=List[GeofenceResponse])
+def get_geofences_by_staff(
+    db: Session = Depends(get_db),
+    is_field_staff: bool = Depends(require_field_staff),
+    current_staff: Staff = Depends(get_current_active_staff)
+):  
+    geofences = LocationService.get_geofences_by_staff_id(db, current_staff)
+
+    response_geofences = [] 
+    for geofence in geofences:
+        response_geofences.append({
+            "id": geofence.id,
+            "name": geofence.name,
+            "description": geofence.description,
+            "type": geofence.type,
+            "project_id": geofence.project_id,
+            "coordinates": {
+                "latitude": geofence.latitude,
+                "longitude": geofence.longitude 
+            },
+            "radius": geofence.radius,
+            "is_active": geofence.is_active,
+            "alert_type": geofence.alert_type,
+            "created_at": geofence.created_at,
+            "updated_at": geofence.updated_at,
+            "current_occupants": getattr(geofence, 'current_occupants', 0)
+        })
+    return response_geofences
 
 # @router.get("/geofences/{geofence_id}", response_model=GeofenceResponse)
 # async def get_geofence(

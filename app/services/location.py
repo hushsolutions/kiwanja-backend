@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import func
 from geoalchemy2.functions import ST_DWithin, ST_Distance, ST_AsGeoJSON
 from app.models.location import Geofence, LocationPoint
+from app.models.project import Project
 from app.models.staff import Staff
 from app.schemas.location import (
     GeofenceCreate, GeofenceUpdate, LocationUpdate,
@@ -270,9 +271,17 @@ class LocationService:
         return await db.query(Geofence).filter(Geofence.id == geofence_id).first()
 
     @staticmethod
-    def get_geofences(db: Session, filters: GeofenceFilters, skip: int = 0, limit: int = 100) -> List[Geofence]:
+    def get_geofences(db: Session, staff: Staff, filters: GeofenceFilters, skip: int = 0, limit: int = 100) -> List[Geofence]:
         query = db.query(Geofence)
         # Apply filters
+
+        # scope projects to the staff's projects
+        projects: List[Project] = staff.managed_projects
+        if projects:
+            query = query.filter(Geofence.project_id.in_(
+                [project.id for project in projects]
+            ))
+
         if filters.project_id:
             query = query.filter(Geofence.project_id == filters.project_id)
         if filters.type:
@@ -281,6 +290,14 @@ class LocationService:
             query = query.filter(Geofence.is_active == True)
         # Return paginated results
         return query.offset(skip).limit(limit).all()
+    
+    @staticmethod
+    def get_geofences_by_staff_id(db: Session, staff: Staff) -> List[Geofence]:
+        projects: List[Project] = staff.projects
+        geofences: List[Geofence] = []
+        for project in projects:
+            geofences.append(project.geofence)
+        return geofences
         
     @staticmethod
     async def update_geofence(db: Session, geofence_id: UUID, geofence_data: GeofenceUpdate):
