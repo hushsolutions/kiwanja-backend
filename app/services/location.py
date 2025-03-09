@@ -44,18 +44,18 @@ class LocationService:
         point = f'POINT({location_update.coordinates.longitude} {location_update.coordinates.latitude})'
 
         # Get all relevant geofences
-        geofences = await db.query(Geofence).filter(
+        geofences = db.query(Geofence).filter(
             Geofence.is_active == True,
             ST_DWithin(
                 Geofence.center,
                 func.ST_GeographyFromText(point),
-                Geofence.radius * 2  # Check slightly larger area
+                Geofence.radius
             )
         ).all()
 
         for geofence in geofences:
             # Check if point is inside geofence
-            is_inside = await db.query(
+            is_inside = db.query(
                 func.ST_DWithin(
                     Geofence.center,
                     func.ST_GeographyFromText(point),
@@ -64,16 +64,16 @@ class LocationService:
             ).filter(Geofence.id == geofence.id).scalar()
 
             # Get previous location to determine entry/exit
-            prev_location: LocationPoint = await db.query(LocationPoint).filter(
+            prev_location = db.query(LocationPoint).filter(
                 LocationPoint.staff_id == location_update.staff_id
             ).order_by(LocationPoint.timestamp.desc()).first()
 
             if prev_location:
-                prev_point = prev_location.location
-                was_inside = await db.query(
+                prev_point = f'POINT({prev_location.longitude} {prev_location.latitude})'
+                was_inside = db.query(
                     func.ST_DWithin(
                         Geofence.center,
-                        prev_point,
+                        func.ST_GeographyFromText(prev_point),
                         Geofence.radius
                     )
                 ).filter(Geofence.id == geofence.id).scalar()
@@ -81,29 +81,33 @@ class LocationService:
                 # Check for entry/exit based on geofence alert type
                 if geofence.alert_type in ["entry_exit", "entry"] and not was_inside and is_inside:
                     alert = GeofenceAlert(
+                        id=UUID(int=0),  # Add a placeholder ID - will be generated properly in DB
                         geofence_id=geofence.id,
                         staff_id=location_update.staff_id,
-                        type="entry",
+                        alert_type="entry",
                         timestamp=datetime.now(),
-                        coordinates=location_update.coordinates
+                        coordinates=location_update.coordinates,
+                        metadata={}
                     )
                     alerts.append(alert)
                     
-                    # Broadcast the alert via websocket
-                    await location_manager.broadcast_geofence_alert(alert)
+                    # This will be handled by the caller
+                    # await location_manager.broadcast_geofence_alert(alert)
                     
                 elif geofence.alert_type in ["entry_exit", "exit"] and was_inside and not is_inside:
                     alert = GeofenceAlert(
+                        id=UUID(int=0),  # Add a placeholder ID
                         geofence_id=geofence.id,
                         staff_id=location_update.staff_id,
-                        type="exit",
+                        alert_type="exit",
                         timestamp=datetime.now(),
-                        coordinates=location_update.coordinates
+                        coordinates=location_update.coordinates,
+                        metadata={}
                     )
                     alerts.append(alert)
                     
-                    # Broadcast the alert via websocket
-                    await location_manager.broadcast_geofence_alert(alert)
+                    # This will be handled by the caller
+                    # await location_manager.broadcast_geofence_alert(alert)
 
         return alerts
 
@@ -141,14 +145,14 @@ class LocationService:
         # Update staff current location
         current_staff.current_location = func.ST_GeographyFromText(point)
 
-        # Check for geofence violations
-        alerts = LocationService.check_geofence_violations(db, location_update)
+        # Check for geofence violations - make sure to await this
+        alerts = await LocationService.check_geofence_violations(db, location_update)
 
         db.commit()
         db.refresh(current_staff)
         
-        # Broadcast location update via websocket
-        location_manager.broadcast_location_update(current_staff.id, location_update, alerts)
+        # Broadcast location update via websocket - this must be awaited by the caller
+        # await location_manager.broadcast_location_update(current_staff.id, location_update, alerts)
 
         return current_staff, alerts
 

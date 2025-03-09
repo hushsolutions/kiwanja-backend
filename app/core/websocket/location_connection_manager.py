@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import func
 from geoalchemy2.functions import ST_DWithin, ST_Distance
 from app.schemas.location import LocationUpdate, GeofenceAlert
-
+from app.models.project import Project
 class LocationConnectionManager:
     def __init__(self):
         # Project-specific connections: {project_id: set(websocket)}
@@ -44,14 +44,16 @@ class LocationConnectionManager:
     def disconnect_project(self, websocket: WebSocket, project_id: UUID):
         """Disconnect from project updates"""
         if project_id in self.project_connections:
-            self.project_connections[project_id].remove(websocket)
+            if websocket in self.project_connections[project_id]:
+                self.project_connections[project_id].remove(websocket)
             if not self.project_connections[project_id]:
                 del self.project_connections[project_id]
     
     def disconnect_staff(self, websocket: WebSocket, staff_id: UUID):
         """Disconnect from staff updates"""
         if staff_id in self.staff_connections:
-            self.staff_connections[staff_id].remove(websocket)
+            if websocket in self.staff_connections[staff_id]:
+                self.staff_connections[staff_id].remove(websocket)
             if not self.staff_connections[staff_id]:
                 del self.staff_connections[staff_id]
     
@@ -81,19 +83,29 @@ class LocationConnectionManager:
         
         # Send to staff-specific connections
         if staff_id in self.staff_connections:
+            disconnected_websockets = set()
             for connection in self.staff_connections[staff_id].copy():
                 try:
                     await connection.send_json(message)
                 except Exception:
-                    self.disconnect_staff(connection, staff_id)
+                    disconnected_websockets.add(connection)
+            
+            # Clean up disconnected websockets
+            for websocket in disconnected_websockets:
+                self.disconnect_staff(websocket, staff_id)
         
         # Send to project-specific connections
         if location_data.project_id and location_data.project_id in self.project_connections:
+            disconnected_websockets = set()
             for connection in self.project_connections[location_data.project_id].copy():
                 try:
                     await connection.send_json(message)
                 except Exception:
-                    self.disconnect_project(connection, location_data.project_id)
+                    disconnected_websockets.add(connection)
+            
+            # Clean up disconnected websockets
+            for websocket in disconnected_websockets:
+                self.disconnect_project(websocket, location_data.project_id)
         
         # Send to map viewers based on filters
         for viewer_id, viewer_data in list(self.map_viewers.items()):
@@ -136,18 +148,28 @@ class LocationConnectionManager:
         
         # Send to staff-specific connections
         if alert.staff_id in self.staff_connections:
+            disconnected_websockets = set()
             for connection in self.staff_connections[alert.staff_id].copy():
                 try:
                     await connection.send_json(message)
                 except Exception:
-                    self.disconnect_staff(connection, alert.staff_id)
+                    disconnected_websockets.add(connection)
+            
+            # Clean up disconnected websockets
+            for websocket in disconnected_websockets:
+                self.disconnect_staff(websocket, alert.staff_id)
         
         # Send to all map viewers
+        disconnected_viewers = []
         for viewer_id, viewer_data in list(self.map_viewers.items()):
             try:
                 await viewer_data["websocket"].send_json(message)
             except Exception:
-                self.disconnect_map_viewer(viewer_id)
+                disconnected_viewers.append(viewer_id)
+        
+        # Clean up disconnected viewers
+        for viewer_id in disconnected_viewers:
+            self.disconnect_map_viewer(viewer_id)
     
     async def broadcast_initial_locations(self, viewer_id: str, locations: List[dict]):
         """Send initial locations to a newly connected map viewer"""
@@ -160,14 +182,17 @@ class LocationConnectionManager:
             except Exception:
                 self.disconnect_map_viewer(viewer_id)
     
-    async def get_initial_staff_locations(self, db: Session, filters: dict = None) -> List[dict]:
+    def get_initial_staff_locations(self, db: Session, filters: dict = None) -> List[dict]:
         """Get initial staff locations based on filters"""
         query = db.query(Staff).filter(Staff.current_location.isnot(None))
         
         # Apply filters
         if filters:
             if filters.get("project_id"):
-                query = query.filter(Staff.project_id == filters["project_id"])
+                # Filter by project_id through the many-to-many relationship
+                query = query.filter(
+                    Staff.projects.any(Project.id == filters["project_id"])
+                )
             
             if filters.get("status"):
                 query = query.filter(Staff.status == filters["status"])
@@ -186,30 +211,38 @@ class LocationConnectionManager:
                 )
         
         # Get results
-        staff_members = await query.all()
+        staff_members = query.all()
         
         # Format for frontend
         locations = []
         for staff in staff_members:
-            # Convert geography point to lat/lng
-            point_wkb = bytes(staff.current_location.data)
-            lat, lng = None, None
+            # Get latest location point for more details
+            latest_point = db.query(LocationPoint).filter(
+                LocationPoint.staff_id == staff.id
+            ).order_by(LocationPoint.created_at.desc()).first()
             
-            # This is a simplified example - in a real app, use proper geo libraries
-            # to extract lat/lng from the geography point
-            
-            locations.append({
-                "staff_id": str(staff.id),
-                "user_id": str(staff.user_id),
-                "name": staff.user.full_name if staff.user else "Unknown",
-                "location": {
-                    "latitude": lat,
-                    "longitude": lng
-                },
-                "status": staff.status,
-                "project_id": str(staff.project_id) if staff.project_id else None,
-                "updated_at": staff.updated_at.isoformat() if staff.updated_at else None
-            })
+            if latest_point:
+                # Get the first project if any
+                project_id = None
+                if staff.projects and len(staff.projects) > 0:
+                    project_id = str(staff.projects[0].id)
+                    
+                locations.append({
+                    "staff_id": str(staff.id),
+                    "user_id": str(staff.profile_id),
+                    "name": staff.profile.full_name if staff.profile else "Unknown",
+                    "location": {
+                        "latitude": latest_point.latitude,
+                        "longitude": latest_point.longitude,
+                        "accuracy": latest_point.accuracy,
+                        "accuracy_level": latest_point.accuracy_level,
+                        "battery_level": latest_point.battery_level,
+                        "is_moving": latest_point.is_moving
+                    },
+                    "status": staff.status,
+                    "project_id": project_id,
+                    "updated_at": latest_point.updated_at.isoformat() if latest_point.updated_at else None
+                })
         
         return locations
 
