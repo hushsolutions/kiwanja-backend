@@ -81,8 +81,11 @@ class LocationConnectionManager:
             "alerts": [alert.dict() for alert in (alerts or [])],
         }
         
+        print(f"SENDING MESSAGE TO STAFF: {message} AND STAFF ID: {staff_id}")
+        print(f"STAFF CONNECTIONS: {self.staff_connections}")
         # Send to staff-specific connections
         if staff_id in self.staff_connections:
+            print(f"SENDING MESSAGE TO the same staff?")
             disconnected_websockets = set()
             for connection in self.staff_connections[staff_id].copy():
                 try:
@@ -95,11 +98,14 @@ class LocationConnectionManager:
                 self.disconnect_staff(websocket, staff_id)
         
         # Send to project-specific connections
+        print(f"PROJECT CONNECTIONS: {self.project_connections}")
         if location_data.project_id and location_data.project_id in self.project_connections:
+            print(f"SENDING MESSAGE TO PROJECT: {message}")
             disconnected_websockets = set()
             for connection in self.project_connections[location_data.project_id].copy():
                 try:
                     await connection.send_json(message)
+                    print(f"SENT MESSAGE TO PROJECT: {message}")
                 except Exception:
                     disconnected_websockets.add(connection)
             
@@ -108,7 +114,9 @@ class LocationConnectionManager:
                 self.disconnect_project(websocket, location_data.project_id)
         
         # Send to map viewers based on filters
+        print(f"MAP VIEWERS: {self.map_viewers}")
         for viewer_id, viewer_data in list(self.map_viewers.items()):
+            print(f"SENDING MESSAGE TO VIEWER: {viewer_id}")
             websocket = viewer_data["websocket"]
             filters = viewer_data["filters"]
             
@@ -118,19 +126,6 @@ class LocationConnectionManager:
             # Filter by project if specified
             if filters.get("project_id") and str(location_data.project_id) != str(filters["project_id"]):
                 should_send = False
-            
-            # Filter by radius if specified
-            if should_send and filters.get("radius") and filters.get("center"):
-                center = filters["center"]
-                radius = filters["radius"]
-                
-                # Calculate distance (simplified - in a real app use a proper geospatial formula)
-                dx = center["latitude"] - location_data.coordinates.latitude
-                dy = center["longitude"] - location_data.coordinates.longitude
-                distance = (dx**2 + dy**2)**0.5 * 111000  # Rough conversion to meters
-                
-                if distance > radius:
-                    should_send = False
             
             if should_send:
                 try:

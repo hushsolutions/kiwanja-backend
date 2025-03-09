@@ -151,7 +151,6 @@ async def map_viewer_websocket(
             initial_locations = location_manager.get_initial_staff_locations(db, filters)
             print(f"Initial locations: {initial_locations}")
             
-            # Send initial locations to viewer
             await websocket.send_json({
                 "type": "initial_locations",
                 "locations": initial_locations,
@@ -172,12 +171,14 @@ async def map_viewer_websocket(
                             viewer_connections[connection_id]["filters"] = new_filters
                             
                             # Send new initial locations based on updated filters
-                            new_locations = location_manager.get_initial_staff_locations(db, new_filters)
-                            await websocket.send_json({
-                                "type": "initial_locations",
-                                "locations": new_locations,
-                                "timestamp": datetime.now().isoformat()
-                            })
+                            # new_locations = location_manager.get_initial_staff_locations(db, new_filters)
+
+                            # # print(f"Sending new locations to viewer: {new_locations}")
+                            # await websocket.send_json({
+                            #     "type": "initial_locations",
+                            #     "locations": new_locations,
+                            #     "timestamp": datetime.now().isoformat()
+                            # })
                 except json.JSONDecodeError:
                     print("Invalid JSON received")
                 except Exception as e:
