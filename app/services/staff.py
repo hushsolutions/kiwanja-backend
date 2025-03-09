@@ -232,7 +232,7 @@ class StaffService:
             accuracy=attendance_data.location.accuracy,
             accuracy_level=attendance_data.location.accuracy_level,
             battery_level=attendance_data.location.battery_level,
-            connection_status=attendance_data.location.connection_status,
+            connection_status=attendance_data.location.connection_status or "online",
             # speed=attendance_data.location.speed,
             # heading=attendance_data.location.heading,
             # altitude=attendance_data.location.altitude,

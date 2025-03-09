@@ -229,7 +229,7 @@ async def update_staff_location(
     return staff
 
 
-@router.post("/{staff_id}/attendance", response_model=AttendanceRecord)
+@router.post("/{staff_id}/attendance", response_model=AttendanceRecord, status_code=status.HTTP_201_CREATED, description="Record staff attendance")
 def record_staff_attendance(
     staff_id: UUID,
     attendance_data: AttendanceRecord,
