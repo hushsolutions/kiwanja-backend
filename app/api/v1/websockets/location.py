@@ -37,9 +37,6 @@ async def map_viewer_websocket(
     # Generate a unique connection ID
     connection_id = str(uuid.uuid4())
     
-    # Accept the connection
-    await websocket.accept()
-    
     # Get current staff if authenticated
     current_staff = None
     try:
@@ -66,12 +63,8 @@ async def map_viewer_websocket(
         
     try:
         if is_field_staff and current_staff:
-            # Store field staff connection
-            staff_connections[connection_id] = {
-                "websocket": websocket,
-                "staff_id": current_staff.id,
-                "connected_at": datetime.now()
-            }
+            # Register with location manager
+            await location_manager.connect_staff(websocket, current_staff.id)
             
             print(f"Field staff connected: {current_staff.id}")
             
@@ -88,7 +81,7 @@ async def map_viewer_websocket(
                         
                         # Create LocationUpdate object
                         location_update = LocationUpdate(
-                            staff_id=current_staff.id,  # This was causing the error
+                            staff_id=current_staff.id,
                             coordinates={
                                 "latitude": location_data.get("latitude"),
                                 "longitude": location_data.get("longitude")
@@ -112,7 +105,7 @@ async def map_viewer_websocket(
                             db, current_staff, location_update
                         )
 
-                        # Important: Broadcast the update to all relevant connections
+                        # Broadcast the update to all relevant connections
                         await location_manager.broadcast_location_update(
                             staff.id, location_update, alerts
                         )
@@ -137,13 +130,9 @@ async def map_viewer_websocket(
                     print(f"Error processing field staff message: {str(e)}")
         
         else:
-            # This is a project manager or other viewer (or unauthenticated user)
-            viewer_connections[connection_id] = {
-                "websocket": websocket,
-                "filters": filters,
-                "connected_at": datetime.now(),
-                "staff_id": current_staff.id if current_staff else None
-            }
+            # This is a project manager or other viewer
+            # Connect through location manager
+            await location_manager.connect_map_viewer(websocket, connection_id, filters)
             
             print(f"Map viewer connected (project manager): {connection_id}")
             
@@ -151,11 +140,8 @@ async def map_viewer_websocket(
             initial_locations = location_manager.get_initial_staff_locations(db, filters)
             print(f"Initial locations: {initial_locations}")
             
-            await websocket.send_json({
-                "type": "initial_locations",
-                "locations": initial_locations,
-                "timestamp": datetime.now().isoformat()
-            })
+            # Send initial locations
+            await location_manager.broadcast_initial_locations(connection_id, initial_locations)
             print(f"Initial locations sent to viewer!")
             
             # Listen for filter updates from viewer
@@ -167,18 +153,15 @@ async def map_viewer_websocket(
                     # Update filters
                     if message.get("type") == "update_filters":
                         new_filters = message.get("filters", {})
-                        if connection_id in viewer_connections:
-                            viewer_connections[connection_id]["filters"] = new_filters
+                        
+                        # Update filters in location manager
+                        if connection_id in location_manager.map_viewers:
+                            location_manager.map_viewers[connection_id]["filters"] = new_filters
                             
-                            # Send new initial locations based on updated filters
-                            # new_locations = location_manager.get_initial_staff_locations(db, new_filters)
-
-                            # # print(f"Sending new locations to viewer: {new_locations}")
-                            # await websocket.send_json({
-                            #     "type": "initial_locations",
-                            #     "locations": new_locations,
-                            #     "timestamp": datetime.now().isoformat()
-                            # })
+                            # Get and send new locations based on updated filters
+                            new_locations = location_manager.get_initial_staff_locations(db, new_filters)
+                            await location_manager.broadcast_initial_locations(connection_id, new_locations)
+                            
                 except json.JSONDecodeError:
                     print("Invalid JSON received")
                 except Exception as e:
@@ -186,13 +169,26 @@ async def map_viewer_websocket(
     
     except WebSocketDisconnect:
         print(f"WebSocket disconnected: {connection_id}")
+        # Clean up connections through location manager
+        if is_field_staff and current_staff:
+            location_manager.disconnect_staff(websocket, current_staff.id)
+        else:
+            location_manager.disconnect_map_viewer(connection_id)
+
         # Clean up the connection
         if connection_id in staff_connections:
             del staff_connections[connection_id]
         if connection_id in viewer_connections:
             del viewer_connections[connection_id]
+
     except Exception as e:
         print(f"Error in WebSocket handler: {str(e)}")
+        # Clean up connections through location manager
+        if is_field_staff and current_staff:
+            location_manager.disconnect_staff(websocket, current_staff.id)
+        else:
+            location_manager.disconnect_map_viewer(connection_id)
+
         # Clean up the connection
         if connection_id in staff_connections:
             del staff_connections[connection_id]
