@@ -110,20 +110,15 @@ class LocationService:
     @staticmethod
     async def update_staff_location(
         db: Session,
-        staff_id: UUID,
+        current_staff: Staff,
         location_update: LocationUpdate
     ) -> Tuple[Staff, List[GeofenceAlert]]:
         # Update staff location
         point = f'POINT({location_update.coordinates.longitude} {location_update.coordinates.latitude})'
-        staff: Staff = await db.query(Staff).filter(Staff.id == staff_id).first()
-
-        if not staff:
-            raise ValueError("Staff not found")
 
         # Record location history
         location_point = LocationPoint(
-            staff_id=staff_id,
-            location=func.ST_GeographyFromText(point),
+            staff_id=current_staff.id,
             accuracy=location_update.metadata.accuracy,
             battery_level=location_update.metadata.battery_level,
             is_moving=location_update.metadata.is_moving,
@@ -144,18 +139,18 @@ class LocationService:
         db.add(location_point)
 
         # Update staff current location
-        staff.current_location = func.ST_GeographyFromText(point)
+        current_staff.current_location = func.ST_GeographyFromText(point)
 
         # Check for geofence violations
-        alerts = await LocationService.check_geofence_violations(db, location_update)
+        alerts = LocationService.check_geofence_violations(db, location_update)
 
-        await db.commit()
-        await db.refresh(staff)
+        db.commit()
+        db.refresh(current_staff)
         
         # Broadcast location update via websocket
-        await location_manager.broadcast_location_update(staff_id, location_update, alerts)
+        location_manager.broadcast_location_update(current_staff.id, location_update, alerts)
 
-        return staff, alerts
+        return current_staff, alerts
 
     @staticmethod
     async def get_nearby_staff(

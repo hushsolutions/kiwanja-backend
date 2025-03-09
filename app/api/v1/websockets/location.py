@@ -6,7 +6,7 @@ import uuid
 from typing import Optional
 from typing import Optional, Dict, Set
 from app.middleware.auth import get_current_active_staff_ws
-
+from app.models.staff import Staff
 from app.core.deps import get_db
 from app.core.websocket.location_connection_manager import location_manager
 from app.services.location import LocationService
@@ -23,6 +23,7 @@ staff_connections: Dict[str, Dict] = {}   # Field staff sending updates
 async def map_viewer_websocket(
     websocket: WebSocket,
     db: Session = Depends(get_db),
+    # current_staff: Staff = Depends(get_current_active_staff_ws),
     project_id: Optional[str] = None,
     latitude: Optional[float] = None,
     longitude: Optional[float] = None,
@@ -42,16 +43,16 @@ async def map_viewer_websocket(
     await websocket.accept()
     
     # Get current staff if authenticated
-    staff = None
+    current_staff = None
     try:
-        staff = await get_current_active_staff_ws(websocket, db)
+        current_staff: Staff = await get_current_active_staff_ws(websocket, db)
     except Exception as e:
         print(f"Authentication error: {str(e)}")
         # We'll still allow the connection, but with limited capabilities
     
     # Determine user type based on role
-    is_field_staff = staff and staff.role == "field_staff"
-    is_project_manager = staff and staff.role in ["admin", "project_manager"]
+    is_field_staff = current_staff and current_staff.role == "field_staff"
+    is_project_manager = current_staff and current_staff.role in ["admin", "project_manager"]
     
     # Prepare filters for project managers
     filters = {}
@@ -70,26 +71,26 @@ async def map_viewer_websocket(
             # Store field staff connection
             staff_connections[connection_id] = {
                 "websocket": websocket,
-                "staff_id": staff.id,
+                "staff_id": current_staff.id,
                 "connected_at": datetime.now()
             }
             
-            print(f"Field staff connected: {staff.id}")
+            print(f"Field staff connected: {current_staff.id}")
             
             # Process location updates from field staff
             while True:
                 data = await websocket.receive_text()
                 try:
                     message = json.loads(data)
+                    print(f"Received message from field staff: {message}")
                     
                     # Handle location update from field staff
                     if message.get("type") == "location_update":
                         location_data = message.get("location", {})
-                        staff_id = staff.id
                         
                         # Create LocationUpdate object
                         location_update = LocationUpdate(
-                            staff_id=staff_id,
+                            staff_id=current_staff.id,
                             coordinates={
                                 "latitude": location_data.get("latitude"),
                                 "longitude": location_data.get("longitude")
@@ -110,12 +111,14 @@ async def map_viewer_websocket(
                         
                         # Update the staff location in the database
                         staff, alerts = await LocationService.update_staff_location(
-                            db, staff_id, location_update
+                            db, current_staff, location_update
                         )
+
+                        print(f"Alerts (field staff location updated): {alerts}")
                         
                         # Broadcast to all project managers who are viewing the map
                         for viewer_id, viewer_data in list(viewer_connections.items()):
-                            viewer_websocket = viewer_data["websocket"]
+                            viewer_websocket: WebSocket = viewer_data["websocket"]
                             viewer_filters = viewer_data.get("filters", {})
                             
                             # Check if this update should be sent to this viewer based on filters
@@ -143,7 +146,7 @@ async def map_viewer_websocket(
                                     # Format message for viewers
                                     broadcast_message = {
                                         "type": "location_update",
-                                        "staff_id": str(staff_id),
+                                        "staff_id": str(staff.id),
                                         "location": {
                                             "latitude": location_update.coordinates.latitude,
                                             "longitude": location_update.coordinates.longitude,
@@ -180,7 +183,7 @@ async def map_viewer_websocket(
                 "websocket": websocket,
                 "filters": filters,
                 "connected_at": datetime.now(),
-                "staff_id": staff.id if staff else None
+                "staff_id": current_staff.id if current_staff else None
             }
             
             print(f"Map viewer connected: {connection_id}")
