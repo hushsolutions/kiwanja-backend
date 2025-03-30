@@ -2,7 +2,14 @@ import pandas as pd
 from io import BytesIO
 from typing import Dict, Any
 from fastapi.responses import StreamingResponse
-from app.schemas.analytics import ExportFormat
+from enum import Enum
+
+
+class ExportFormat(str, Enum):
+    CSV = "csv"
+    EXCEL = "excel"
+    PDF = "pdf"
+    JSON = "json"
 
 
 class ExportService:

@@ -320,34 +320,4 @@ class LocationService:
         await db.refresh(db_geofence)
         return db_geofence
         
-    @staticmethod
-    async def get_geofence_analytics(
-        db: Session,
-        geofence_id: UUID,
-        start_time: datetime,
-        end_time: datetime
-    ):
-        """Get analytics for a specific geofence for a time period"""
-        # Get the geofence
-        geofence = await db.query(Geofence).filter(Geofence.id == geofence_id).first()
-        if not geofence:
-            return None
-            
-        # TODO: Implement geofence analytics with occupancy tracking,
-        # entry/exit logs, and other metrics
-        
-        # This would require additional database tables and queries
-        # to track staff entries and exits from geofences
-        
-        # For now, return a placeholder
-        return {
-            "geofence_id": str(geofence_id),
-            "period_start": start_time.isoformat(),
-            "period_end": end_time.isoformat(),
-            "total_entries": 0,
-            "total_exits": 0,
-            "average_stay_duration": 0,
-            "peak_occupancy": 0,
-            "current_occupants": 0,
-            "entry_exit_logs": []
-        }
+    # Analytics methods removed from scope

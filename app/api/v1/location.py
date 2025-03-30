@@ -31,9 +31,15 @@ async def update_staff_location(
         raise HTTPException(status_code=403, detail="Not authorized")
 
     try:
-        staff, alerts = await LocationService.update_staff_location(db, staff_id, location)
+        # Get the staff object first
+        staff = db.query(Staff).filter(Staff.id == staff_id).first()
+        if not staff:
+            raise ValueError(f"Staff not found with ID: {staff_id}")
+            
+        # Update location with the actual staff object
+        updated_staff, alerts = await LocationService.update_staff_location(db, staff, location)
         return {
-            "staff": staff,
+            "staff": updated_staff,
             "alerts": alerts,
             "updated_at": datetime.now()
         }
@@ -189,20 +195,4 @@ async def get_staff_route(
     route = await LocationService.get_staff_route(db, staff_id, start_time, end_time)
     return route
 
-# Geofence Analytics
-
-
-@router.get("/geofences/{geofence_id}/analytics")
-async def get_geofence_analytics(
-    geofence_id: UUID,
-    start_time: datetime,
-    end_time: datetime,
-    db: Session = Depends(get_db),
-    is_project_manager: bool = Depends(require_project_manager),
-    current_staff: Staff = Depends(get_current_active_staff)
-):
-    """Get analytics for a specific geofence."""
-    analytics = await LocationService.get_geofence_analytics(
-        db, geofence_id, start_time, end_time
-    )
-    return analytics
+# Analytics endpoints removed from project scope

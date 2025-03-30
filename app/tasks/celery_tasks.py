@@ -4,7 +4,6 @@ from celery.schedules import crontab
 from sqlalchemy.orm import Session
 from my_celery import celery_app
 from app.core.deps import SessionLocal
-from app.services.analytics import AnalyticsService
 from app.services.export import ExportService
 from app.services.notification import NotificationService
 
@@ -24,16 +23,7 @@ class DatabaseTask(Task):
             self._db = None
 
 
-@celery_app.task(base=DatabaseTask)
-def generate_analytics_report(report_config: dict):
-    db = generate_analytics_report.db
-    try:
-        report = AnalyticsService.generate_report(db, report_config)
-        if report_config.get("email"):
-            NotificationService.send_report_email(report)
-        return report
-    except Exception as e:
-        generate_analytics_report.retry(exc=e, countdown=60)
+# Analytics report generation removed from scope
 
 
 @celery_app.task(base=DatabaseTask)
@@ -60,10 +50,7 @@ def cleanup_old_data():
     try:
         # Cleanup old notifications
         NotificationService.cleanup_old_notifications(db)
-        # Cleanup old location history
-        AnalyticsService.cleanup_old_location_data(db)
-        # Cleanup old analytics snapshots
-        AnalyticsService.cleanup_old_analytics(db)
+        # Analytics cleaning was removed from scope
     finally:
         db.close()
 
@@ -72,12 +59,6 @@ def cleanup_old_data():
 
 @celery_app.on_after_configure.connect
 def setup_periodic_tasks(sender, **kwargs):
-    # Generate daily analytics snapshot
-    sender.add_periodic_task(
-        crontab(hour=0, minute=0),  # Midnight
-        generate_analytics_report.s({"period": "daily"})
-    )
-
     # Cleanup old data weekly
     sender.add_periodic_task(
         crontab(day_of_week=0, hour=1, minute=0),  # Sunday 1 AM

@@ -5,7 +5,7 @@ from app.core.config import settings
 from app.core.cache import RedisCache
 from app.api.v1 import (
     auth, projects, tasks, staff, location,
-    analytics, notification, import_export
+    notification, import_export
 )
 from app.api.v1.websockets import task, location as location_ws
 
@@ -37,8 +37,6 @@ app.include_router(
     staff.router, prefix=f"{settings.API_V1_STR}/staff", tags=["staff"])
 app.include_router(
     location.router, prefix=f"{settings.API_V1_STR}/location", tags=["location"])
-app.include_router(
-    analytics.router, prefix=f"{settings.API_V1_STR}/analytics", tags=["analytics"])
 app.include_router(notification.router,
                    prefix=f"{settings.API_V1_STR}/notifications", tags=["notifications"])
 app.include_router(import_export.router,
