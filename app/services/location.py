@@ -54,14 +54,9 @@ class LocationService:
         ).all()
 
         for geofence in geofences:
-            # Check if point is inside geofence
-            is_inside = db.query(
-                func.ST_DWithin(
-                    Geofence.center,
-                    func.ST_GeographyFromText(point),
-                    Geofence.radius
-                )
-            ).filter(Geofence.id == geofence.id).scalar()
+            # We already know the point is inside the geofence from the initial query
+            # that used ST_DWithin to filter geofences
+            is_inside = True
 
             # Get previous location to determine entry/exit
             prev_location = db.query(LocationPoint).filter(
@@ -183,13 +178,15 @@ class LocationService:
         if project_id:
             query = query.filter(Staff.project_id == project_id)
 
-        results = await query.all()
+        # Remove incorrect await
+        results = query.all()
         
         # Format the results with additional information
         nearby_staff = []
         for staff, distance in results:
             # Get location details from the geography point
-            location_data = await db.query(
+            # Remove incorrect await
+            location_data = db.query(
                 func.ST_AsGeoJSON(Staff.current_location)
             ).filter(Staff.id == staff.id).scalar()
             
@@ -236,9 +233,11 @@ class LocationService:
         start_time: datetime,
         end_time: datetime
     ) -> List[dict]:
-        points = await db.query(
-            LocationPoint.timestamp,
-            func.ST_AsGeoJSON(LocationPoint.location)
+        # Remove incorrect await
+        points = db.query(
+            LocationPoint.timestamp, 
+            LocationPoint.latitude,
+            LocationPoint.longitude
         ).filter(
             LocationPoint.staff_id == staff_id,
             LocationPoint.timestamp.between(start_time, end_time)
@@ -247,16 +246,11 @@ class LocationService:
         route = []
         for point in points:
             try:
-                import json
-                geo_data = json.loads(point.st_asgeojson)
-                coordinates = geo_data.get('coordinates', [0, 0])
-                longitude, latitude = coordinates
-                
                 route.append({
                     "timestamp": point.timestamp.isoformat(),
                     "location": {
-                        "latitude": latitude,
-                        "longitude": longitude
+                        "latitude": point.latitude,
+                        "longitude": point.longitude
                     }
                 })
             except Exception as e:
@@ -267,7 +261,8 @@ class LocationService:
 
     @staticmethod
     async def get_geofence(db: Session, geofence_id: UUID):
-        return await db.query(Geofence).filter(Geofence.id == geofence_id).first()
+        # Remove incorrect await
+        return db.query(Geofence).filter(Geofence.id == geofence_id).first()
 
     @staticmethod
     def get_geofences(db: Session, staff: Staff, filters: GeofenceFilters, skip: int = 0, limit: int = 100) -> List[Geofence]:
@@ -300,7 +295,8 @@ class LocationService:
         
     @staticmethod
     async def update_geofence(db: Session, geofence_id: UUID, geofence_data: GeofenceUpdate):
-        db_geofence: Geofence = await db.query(Geofence).filter(
+        # Remove incorrect awaits
+        db_geofence: Geofence = db.query(Geofence).filter(
             Geofence.id == geofence_id
         ).first()
         
@@ -316,8 +312,8 @@ class LocationService:
             center_point = f'POINT({geofence_data.coordinates.longitude} {geofence_data.coordinates.latitude})'
             db_geofence.center = func.ST_GeographyFromText(center_point)
         
-        await db.commit()
-        await db.refresh(db_geofence)
+        db.commit()
+        db.refresh(db_geofence)
         return db_geofence
         
     # Analytics methods removed from scope

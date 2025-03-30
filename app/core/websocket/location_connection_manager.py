@@ -3,7 +3,8 @@ from fastapi import WebSocket
 from uuid import UUID
 from datetime import datetime
 from app.models.staff import Staff
-from app.models.location import LocationPoint
+from app.models.location import LocationPoint, Geofence
+from app.models.task import Task
 from sqlalchemy.orm import Session
 from sqlalchemy import func
 from geoalchemy2.functions import ST_DWithin, ST_Distance
@@ -17,6 +18,8 @@ class LocationConnectionManager:
         self.staff_connections: Dict[UUID, Set[WebSocket]] = {}
         # General map viewers: {viewer_id: (websocket, filter_params)}
         self.map_viewers: Dict[str, Dict[str, any]] = {}
+        # Track staff online status: {staff_id: bool}
+        self.staff_online_status: Dict[UUID, bool] = {}
 
     async def connect_project(self, websocket: WebSocket, project_id: UUID):
         """Connect a client to receive updates for a specific project"""
@@ -31,6 +34,9 @@ class LocationConnectionManager:
         if staff_id not in self.staff_connections:
             self.staff_connections[staff_id] = set()
         self.staff_connections[staff_id].add(websocket)
+        
+        # Mark staff as online
+        self.staff_online_status[staff_id] = True
     
     async def connect_map_viewer(self, websocket: WebSocket, viewer_id: str, filters: dict = None):
         """Connect a map viewer with optional filters"""
@@ -56,13 +62,15 @@ class LocationConnectionManager:
                 self.staff_connections[staff_id].remove(websocket)
             if not self.staff_connections[staff_id]:
                 del self.staff_connections[staff_id]
+                # Mark staff as offline when all their connections are gone
+                self.staff_online_status[staff_id] = False
     
     def disconnect_map_viewer(self, viewer_id: str):
         """Disconnect a map viewer"""
         if viewer_id in self.map_viewers:
             del self.map_viewers[viewer_id]
     
-    async def broadcast_location_update(self, staff_id: UUID, location_data: LocationUpdate, alerts: List[GeofenceAlert] = None):
+    async def broadcast_location_update(self, staff_id: UUID, location_data: LocationUpdate, alerts: List[GeofenceAlert] = None, db: Session = None):
         """Broadcast a location update to all relevant connections"""
         # Prepare the message
         message = {
@@ -123,6 +131,36 @@ class LocationConnectionManager:
             # Apply filters
             should_send = True
             
+            # Role-based access control
+            current_staff_id = filters.get("current_staff_id")
+            role = filters.get("role")
+            
+            if current_staff_id and role:
+                if role == "project_manager":
+                    # Only send updates to project managers for staff in their projects
+                    staff_in_viewers_projects = False
+                    
+                    # Get the staff object for the viewer
+                    current_staff = db.query(Staff).filter(Staff.id == current_staff_id).first()
+                    if current_staff:
+                        # Get IDs of all projects managed by this project manager
+                        managed_project_ids = [str(p.id) for p in current_staff.managed_projects]
+                        
+                        # If staff being tracked belongs to one of these projects
+                        if location_data.project_id and str(location_data.project_id) in managed_project_ids:
+                            staff_in_viewers_projects = True
+                        else:
+                            # Also check if the staff is directly assigned to a project this manager manages
+                            staff_to_track = db.query(Staff).filter(Staff.id == staff_id).first()
+                            if staff_to_track:
+                                for project in staff_to_track.projects:
+                                    if str(project.id) in managed_project_ids:
+                                        staff_in_viewers_projects = True
+                                        break
+                    
+                    if not staff_in_viewers_projects:
+                        should_send = False
+                        
             # Filter by project if specified
             if filters.get("project_id") and str(location_data.project_id) != str(filters["project_id"]):
                 should_send = False
@@ -133,7 +171,7 @@ class LocationConnectionManager:
                 except Exception:
                     self.disconnect_map_viewer(viewer_id)
     
-    async def broadcast_geofence_alert(self, alert: GeofenceAlert):
+    async def broadcast_geofence_alert(self, alert: GeofenceAlert, db: Session = None):
         """Broadcast a geofence alert to all relevant connections"""
         message = {
             "type": "geofence_alert",
@@ -157,10 +195,137 @@ class LocationConnectionManager:
         # Send to all map viewers
         disconnected_viewers = []
         for viewer_id, viewer_data in list(self.map_viewers.items()):
-            try:
-                await viewer_data["websocket"].send_json(message)
-            except Exception:
-                disconnected_viewers.append(viewer_id)
+            websocket = viewer_data["websocket"]
+            filters = viewer_data["filters"]
+            
+            # Check role-based permissions
+            should_send = True
+            
+            if db:  # Only apply filtering if db session provided
+                current_staff_id = filters.get("current_staff_id")
+                role = filters.get("role")
+                
+                if current_staff_id and role and role == "project_manager":
+                    # Only send alerts to project managers for staff in their projects
+                    current_staff = db.query(Staff).filter(Staff.id == current_staff_id).first()
+                    
+                    if current_staff:
+                        # Get IDs of all projects managed by this project manager
+                        managed_project_ids = [str(p.id) for p in current_staff.managed_projects]
+                        
+                        # Check if the geofence belongs to a project managed by this project manager
+                        geofence = db.query(Geofence).filter(Geofence.id == alert.geofence_id).first()
+                        
+                        if geofence and str(geofence.project_id) not in managed_project_ids:
+                            should_send = False
+            
+            if should_send:
+                try:
+                    await websocket.send_json(message)
+                except Exception:
+                    disconnected_viewers.append(viewer_id)
+        
+        # Clean up disconnected viewers
+        for viewer_id in disconnected_viewers:
+            self.disconnect_map_viewer(viewer_id)
+            
+    async def broadcast_staff_status(self, staff_id: UUID, status: str, db: Session = None):
+        """Broadcast a staff status update to relevant connections"""
+        # Update the tracked status
+        if status == "online":
+            self.staff_online_status[staff_id] = True
+        elif status == "offline":
+            self.staff_online_status[staff_id] = False
+            
+        # Create the message
+        message = {
+            "type": "staff_status_update",
+            "staff_id": str(staff_id),
+            "status": status,
+            "timestamp": datetime.now().isoformat()
+        }
+        
+        # Send to project-specific connections
+        if db:
+            staff = db.query(Staff).filter(Staff.id == staff_id).first()
+            if staff and staff.projects:
+                disconnected_websockets = set()
+                
+                # For each project this staff is assigned to
+                for project in staff.projects:
+                    project_id = project.id
+                    if project_id in self.project_connections:
+                        for connection in self.project_connections[project_id].copy():
+                            try:
+                                await connection.send_json(message)
+                            except Exception:
+                                disconnected_websockets.add((connection, project_id))
+                
+                # Clean up disconnected websockets
+                for websocket, project_id in disconnected_websockets:
+                    self.disconnect_project(websocket, project_id)
+        
+        # Send to map viewers based on the same filtering as location updates
+        disconnected_viewers = []
+        for viewer_id, viewer_data in list(self.map_viewers.items()):
+            websocket = viewer_data["websocket"]
+            filters = viewer_data["filters"]
+            
+            # Apply filters
+            should_send = True
+            
+            # Role-based access control
+            if db:
+                current_staff_id = filters.get("current_staff_id")
+                role = filters.get("role")
+                
+                if current_staff_id and role:
+                    if role == "project_manager":
+                        # Only send updates to project managers for staff in their projects
+                        staff_in_viewers_projects = False
+                        
+                        # Get the staff object for the viewer
+                        current_staff = db.query(Staff).filter(Staff.id == current_staff_id).first()
+                        if current_staff:
+                            # Get IDs of all projects managed by this project manager
+                            managed_project_ids = [str(p.id) for p in current_staff.managed_projects]
+                            
+                            # Get the staff being tracked
+                            staff_to_track = db.query(Staff).filter(Staff.id == staff_id).first()
+                            if staff_to_track:
+                                for project in staff_to_track.projects:
+                                    if str(project.id) in managed_project_ids:
+                                        staff_in_viewers_projects = True
+                                        break
+                                        
+                                # Also check if assigned to tasks in projects managed by this manager
+                                if not staff_in_viewers_projects:
+                                    for task in staff_to_track.tasks:
+                                        if str(task.project_id) in managed_project_ids:
+                                            staff_in_viewers_projects = True
+                                            break
+                        
+                        if not staff_in_viewers_projects:
+                            should_send = False
+            
+            # Filter by project if specified in filters
+            if filters.get("project_id") and db:
+                staff_to_track = db.query(Staff).filter(Staff.id == staff_id).first()
+                if staff_to_track:
+                    staff_in_project = False
+                    for project in staff_to_track.projects:
+                        if str(project.id) == str(filters["project_id"]):
+                            staff_in_project = True
+                            break
+                    
+                    if not staff_in_project:
+                        should_send = False
+            
+            if should_send:
+                try:
+                    await websocket.send_json(message)
+                except Exception:
+                    disconnected_viewers.append(viewer_id)
         
         # Clean up disconnected viewers
         for viewer_id in disconnected_viewers:
@@ -183,6 +348,40 @@ class LocationConnectionManager:
         
         # Apply filters
         if filters:
+            # First apply role-based project access control
+            current_staff_id = filters.get("current_staff_id")
+            role = filters.get("role")
+            
+            if current_staff_id and role:
+                if role == "project_manager":
+                    # Filter to only show staff from projects managed by this project manager
+                    # Either directly managed or from many-to-many relationship
+                    from sqlalchemy import or_
+                    
+                    # Get the staff object for the current user
+                    current_staff = db.query(Staff).filter(Staff.id == current_staff_id).first()
+                    
+                    if current_staff:
+                        # Get IDs of all projects managed by this project manager
+                        managed_project_ids = [p.id for p in current_staff.managed_projects]
+                        
+                        if managed_project_ids:
+                            # Only show staff who belong to projects managed by this project manager
+                            query = query.filter(
+                                or_(
+                                    # Staff assigned to these projects through many-to-many
+                                    Staff.projects.any(Project.id.in_(managed_project_ids)),
+                                    # Or staff who are directly assigned to a task in these projects
+                                    Staff.tasks.any(Task.project_id.in_(managed_project_ids))
+                                )
+                            )
+                        else:
+                            # If the project manager doesn't manage any projects, show no staff
+                            return []
+                            
+                # Admin sees all staff, so no additional filtering needed
+            
+            # Now apply regular filters
             if filters.get("project_id"):
                 # Filter by project_id through the many-to-many relationship
                 query = query.filter(
