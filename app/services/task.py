@@ -1,13 +1,17 @@
+import os
+import shutil
 from datetime import datetime
 from typing import List, Optional, Tuple, Dict
 from uuid import UUID
 from sqlalchemy.orm import Session, joinedload
 from sqlalchemy import or_
-from app.models.task import Task, Comment
+from fastapi import UploadFile
+from app.models.task import Task, Comment, Contact, Photo
 from app.models.associate_tables import staff_tasks
-from app.schemas.task import TaskCreate, TaskUpdate, TaskFilters, TaskCommentCreate, TaskCommentResponse, TaskResponse, TaskAssigneeResponse
+from app.schemas.task import TaskCreate, TaskUpdate, TaskFilters, TaskCommentCreate, TaskCommentResponse, TaskResponse, TaskAssigneeResponse, TaskCompleteUpdate, ContactCreate
 from app.services.project import ProjectService
 from app.models.staff import Staff
+from app.core.config import settings
 
 class TaskService:
     @staticmethod
@@ -33,6 +37,19 @@ class TaskService:
         # Assign staffs to task
         db_task.staffs = staffs
 
+        # Add contacts if provided
+        if task_data.contacts:
+            contacts = []
+            for contact_data in task_data.contacts:
+                contact = Contact(
+                    task_id=db_task.id,
+                    name=contact_data.name,
+                    phone_number=contact_data.phone_number
+                )
+                contacts.append(contact)
+            
+            db.add_all(contacts)
+
         db.commit()
         db.refresh(db_task)
 
@@ -56,6 +73,7 @@ class TaskService:
         # Update task attributes
         update_data = task_data.model_dump(exclude_unset=True)
         assigned_to = update_data.pop('assigned_to', None)
+        contacts = update_data.pop('contacts', None)
 
         for field, value in update_data.items():
             setattr(db_task, field, value)
@@ -75,10 +93,92 @@ class TaskService:
             if new_assignments:
                 db.execute(staff_tasks.insert(), new_assignments)
 
+        # Update contacts if provided
+        if contacts is not None:
+            # Remove existing contacts
+            db.query(Contact).filter(Contact.task_id == task_id).delete()
+            
+            # Add new contacts
+            for contact_data in contacts:
+                contact = Contact(
+                    task_id=task_id,
+                    name=contact_data.name,
+                    phone_number=contact_data.phone_number
+                )
+                db.add(contact)
+
         db.commit()
         db.refresh(db_task)
 
         # Update project progress after task update
+        ProjectService.update_project_progress(db, db_task.project_id)
+
+        return db_task
+
+    @staticmethod
+    def complete_task(
+        db: Session,
+        task_id: UUID,
+        user_id: UUID,
+        data: TaskCompleteUpdate,
+        photos: Optional[List[UploadFile]] = None
+    ) -> Optional[Task]:
+        """Complete a task with optional comment, contacts, and photos."""
+        
+        db_task: Task = db.query(Task).filter(Task.id == task_id).first()
+        if not db_task:
+            return None
+
+        # Update task status to completed
+        db_task.status = data.status
+
+        # Add comment if provided
+        if data.comment:
+            comment = Comment(
+                task_id=task_id,
+                staff_id=user_id,
+                content=data.comment.content
+            )
+            db.add(comment)
+
+        # Add contacts if provided
+        if data.contacts:
+            for contact_data in data.contacts:
+                contact = Contact(
+                    task_id=task_id,
+                    name=contact_data.name,
+                    phone_number=contact_data.phone_number
+                )
+                db.add(contact)
+
+        # Save photos if provided
+        if photos:
+            for photo in photos:
+                # Create directory for task photos if it doesn't exist
+                upload_dir = f"uploads/tasks/{task_id}"
+                os.makedirs(upload_dir, exist_ok=True)
+                
+                # Generate unique filename
+                file_extension = photo.filename.split('.')[-1]
+                timestamp = datetime.now().strftime("%Y%m%d%H%M%S")
+                filename = f"{timestamp}_{photo.filename}"
+                file_path = os.path.join(upload_dir, filename)
+                
+                # Save the file
+                with open(file_path, "wb") as buffer:
+                    shutil.copyfileobj(photo.file, buffer)
+                
+                # Create photo record in database
+                db_photo = Photo(
+                    task_id=task_id,
+                    image_url=f"{settings.API_V1_STR}/tasks/{task_id}/photos/{filename}"
+                )
+                db.add(db_photo)
+
+        db.commit()
+        db.refresh(db_task)
+
+        # Update project progress after task completion
         ProjectService.update_project_progress(db, db_task.project_id)
 
         return db_task
@@ -110,6 +210,8 @@ class TaskService:
         return db.query(Task).\
             options(joinedload(Task.staffs).joinedload(Staff.profile)).\
             options(joinedload(Task.comment).joinedload(Comment.staff)).\
+            options(joinedload(Task.photos)).\
+            options(joinedload(Task.contacts)).\
             filter(Task.id == task_id).\
             first()
 
@@ -128,7 +230,9 @@ class TaskService:
         # Start with a base query that joins the assigned staff and comments
         query = db.query(Task).\
             options(joinedload(Task.staffs).joinedload(Staff.profile)).\
-            options(joinedload(Task.comment).joinedload(Comment.staff))
+            options(joinedload(Task.comment).joinedload(Comment.staff)).\
+            options(joinedload(Task.photos)).\
+            options(joinedload(Task.contacts))
 
         # Restrict to tasks from projects managed by the current staff
         query = query.filter(Task.project_id.in_(managed_project_ids))
@@ -205,12 +309,74 @@ class TaskService:
         return TaskCommentResponse(
             id=db_comment.id,
             task_id=db_comment.task_id,
-            user_id=db_comment.user_id,
+            user_id=db_comment.staff_id,
+            content=db_comment.content,
             created_at=db_comment.created_at.isoformat(),
-            user_name=staff.full_name 
+            user_name=staff.profile.full_name 
         )
 
+    @staticmethod
+    def save_photo(
+        db: Session,
+        task_id: UUID,
+        photo: UploadFile
+    ) -> Optional[Photo]:
+        """Save a photo for a task"""
+        
+        # Check if task exists
+        task = db.query(Task).filter(Task.id == task_id).first()
+        if not task:
+            return None
+            
+        # Create directory for task photos if it doesn't exist
+        upload_dir = f"uploads/tasks/{task_id}"
+        os.makedirs(upload_dir, exist_ok=True)
+        
+        # Generate unique filename
+        file_extension = photo.filename.split('.')[-1]
+        timestamp = datetime.now().strftime("%Y%m%d%H%M%S")
+        filename = f"{timestamp}_{photo.filename}"
+        file_path = os.path.join(upload_dir, filename)
+        
+        # Save the file
+        with open(file_path, "wb") as buffer:
+            shutil.copyfileobj(photo.file, buffer)
+        
+        # Create photo record in database
+        db_photo = Photo(
+            task_id=task_id,
+            image_url=f"{settings.API_V1_STR}/tasks/{task_id}/photos/{filename}"
+        )
+        db.add(db_photo)
+        db.commit()
+        db.refresh(db_photo)
+        
+        return db_photo
 
+    @staticmethod
+    def add_contact(
+        db: Session,
+        task_id: UUID,
+        contact_data: ContactCreate
+    ) -> Optional[Contact]:
+        """Add a contact to a task"""
+        
+        # Check if task exists
+        task = db.query(Task).filter(Task.id == task_id).first()
+        if not task:
+            return None
+            
+        # Create contact
+        db_contact = Contact(
+            task_id=task_id,
+            name=contact_data.name,
+            phone_number=contact_data.phone_number
+        )
+        db.add(db_contact)
+        db.commit()
+        db.refresh(db_contact)
+        
+        return db_contact
    
     @staticmethod
     def get_task_comments(
@@ -228,11 +394,47 @@ class TaskService:
                 id=comment.id,
                 task_id=comment.task_id,
                 user_id=comment.staff_id,
+                content=comment.content,
                 created_at=comment.created_at.isoformat(),
                 user_name=comment.staff.profile.full_name
             )
             for comment in comments
         ]
+
+    @staticmethod
+    def get_task_photos(
+        db: Session,
+        task_id: UUID
+    ) -> List[Photo]:
+        """Retrieves all photos for a task"""
+        
+        photos = db.query(Photo).filter(
+            Photo.task_id == task_id
+        ).order_by(Photo.created_at.desc()).all()
+        
+        return photos
+
+    @staticmethod
+    def get_photo(
+        db: Session, 
+        photo_id: UUID
+    ) -> Optional[Photo]:
+        """Get a specific photo by ID"""
+        
+        return db.query(Photo).filter(Photo.id == photo_id).first()
+
+    @staticmethod
+    def get_task_contacts(
+        db: Session,
+        task_id: UUID
+    ) -> List[Contact]:
+        """Retrieves all contacts for a task"""
+        
+        contacts = db.query(Contact).filter(
+            Contact.task_id == task_id
+        ).order_by(Contact.created_at.desc()).all()
+        
+        return contacts
 
 
     @staticmethod
@@ -383,6 +585,8 @@ class TaskService:
         query = db.query(Task).\
             options(joinedload(Task.staffs).joinedload(Staff.profile)).\
             options(joinedload(Task.comment).joinedload(Comment.staff)).\
+            options(joinedload(Task.photos)).\
+            options(joinedload(Task.contacts)).\
             join(staff_tasks).\
             filter(staff_tasks.c.staff_id == current_staff.id)  # Only tasks assigned to this staff
 

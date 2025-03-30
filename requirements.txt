@@ -4,6 +4,7 @@ uvicorn
 sqlalchemy
 alembic
 pydantic
+pydantic-settings
 python-jose[cryptography]==3.3.0
 passlib[bcrypt]
 python-multipart==0.0.6

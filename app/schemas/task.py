@@ -1,9 +1,10 @@
-from pydantic import BaseModel, Field
-from typing import Optional, List
+from pydantic import BaseModel, Field, HttpUrl
+from typing import Optional, List, Union
 from datetime import date
 from enum import Enum
 from uuid import UUID
 from datetime import datetime
+from fastapi import UploadFile, File
 
 
 class TaskStatus(str, Enum):
@@ -38,6 +39,32 @@ class TaskCommentResponse(TaskCommentBase):
         from_attributes = True
 
 
+class ContactCreate(BaseModel):
+    name: str
+    phone_number: str
+
+
+class ContactResponse(BaseModel):
+    id: UUID
+    task_id: UUID
+    name: str
+    phone_number: str
+    created_at: str
+    
+    class Config:
+        from_attributes = True
+
+
+class PhotoResponse(BaseModel):
+    id: UUID
+    task_id: UUID
+    image_url: str
+    created_at: str
+    
+    class Config:
+        from_attributes = True
+
+
 class TaskBase(BaseModel):
     title: str = Field(..., min_length=1, max_length=255)
     description: Optional[str] = None
@@ -49,6 +76,7 @@ class TaskBase(BaseModel):
 class TaskCreate(TaskBase):
     project_id: UUID
     assigned_to: List[UUID] = []
+    contacts: Optional[List[ContactCreate]] = None
 
 
 class TaskUpdate(BaseModel):
@@ -58,6 +86,13 @@ class TaskUpdate(BaseModel):
     priority: Optional[TaskPriority] = None
     due_date: Optional[date] = None
     assigned_to: Optional[List[UUID]] = None
+    contacts: Optional[List[ContactCreate]] = None
+
+
+class TaskCompleteUpdate(BaseModel):
+    status: TaskStatus = TaskStatus.COMPLETED
+    comment: Optional[TaskCommentCreate] = None
+    contacts: Optional[List[ContactCreate]] = None
 
 
 class TaskAssigneeResponse(BaseModel):
@@ -70,7 +105,6 @@ class TaskAssigneeResponse(BaseModel):
         json_encoders = {datetime: lambda v: v.isoformat()} 
 
 
-
 class TaskResponse(TaskBase):
     id: UUID
     project_id: UUID
@@ -78,6 +112,8 @@ class TaskResponse(TaskBase):
     updated_at: str = None
     assignees: List[TaskAssigneeResponse] = []
     comments: List[TaskCommentResponse] = []
+    photos: List[PhotoResponse] = []
+    contacts: List[ContactResponse] = []
 
     class Config:
         from_attributes = True
@@ -90,9 +126,8 @@ class TaskResponse(TaskBase):
             datetime: lambda v: v.isoformat() if v else None
         }
 
+
 # For filtering and searching
-
-
 class TaskFilters(BaseModel):
     search: Optional[str] = None
     status: Optional[TaskStatus] = None

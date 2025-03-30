@@ -1,9 +1,10 @@
 from typing import List, Optional
 from datetime import datetime
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status, File, UploadFile, Form
 from sqlalchemy.orm import Session
 from uuid import UUID
 from app.utils.response import PaginatedResponse
+import os
 
 from app.core.deps import get_db, get_pagination_params
 from app.middleware.auth import get_current_active_staff
@@ -12,7 +13,8 @@ from app.models.task import Task, Comment
 from app.schemas.task import (
     TaskCreate, TaskUpdate, TaskResponse,
     TaskCommentCreate, TaskCommentResponse,
-    TaskFilters, TaskAssigneeResponse
+    TaskFilters, TaskAssigneeResponse,
+    TaskCompleteUpdate, ContactCreate, TaskStatus
 )
 from app.services.task import TaskService
 
@@ -65,6 +67,27 @@ def create_task(
         else:
             comments_list = []
 
+        # Get contacts
+        contacts_list = []
+        for contact in task.contacts:
+            contacts_list.append({
+                "id": contact.id,
+                "task_id": contact.task_id,
+                "name": contact.name,
+                "phone_number": contact.phone_number,
+                "created_at": contact.created_at.isoformat() if contact.created_at else None
+            })
+
+        # Get photos
+        photos_list = []
+        for photo in task.photos:
+            photos_list.append({
+                "id": photo.id,
+                "task_id": photo.task_id,
+                "image_url": photo.image_url,
+                "created_at": photo.created_at.isoformat() if photo.created_at else None
+            })
+
         # Format the response to match TaskResponse
         task_response = {
             "id": task.id,
@@ -77,7 +100,9 @@ def create_task(
             "created_at": task.created_at,
             "updated_at": task.updated_at,
             "assignees": staffs_list,
-            "comments": comments_list
+            "comments": comments_list,
+            "contacts": contacts_list,
+            "photos": photos_list
         }
         
         return task_response
@@ -123,8 +148,6 @@ def get_tasks(
         # Field staff get tasks assigned to them
         tasks, total = TaskService.get_field_staff_tasks(db, filters, current_staff, skip, limit)
 
-    # get comment
-
     # Convert ORM models to response models
     task_responses = []
     for task in tasks:
@@ -155,7 +178,24 @@ def get_tasks(
                     "user_name": task.comment.staff.profile.full_name if task.comment.staff and task.comment.staff.profile else "Unknown",
                     "content": task.comment.content
                 }
-            ] if task.comment else []
+            ] if task.comment else [],
+            "photos": [
+                {
+                    "id": photo.id,
+                    "task_id": photo.task_id,
+                    "image_url": photo.image_url,
+                    "created_at": photo.created_at.isoformat() if photo.created_at else None
+                } for photo in task.photos
+            ],
+            "contacts": [
+                {
+                    "id": contact.id,
+                    "task_id": contact.task_id,
+                    "name": contact.name,
+                    "phone_number": contact.phone_number,
+                    "created_at": contact.created_at.isoformat() if contact.created_at else None
+                } for contact in task.contacts
+            ]
         })
 
     return {
@@ -229,6 +269,25 @@ async def get_task(
                 "content": comment.content
             }
             for comment in [task.comment] if task.comment
+        ],
+        "photos": [
+            {
+                "id": photo.id,
+                "task_id": photo.task_id,
+                "image_url": photo.image_url,
+                "created_at": photo.created_at.isoformat() if photo.created_at else None
+            }
+            for photo in task.photos
+        ],
+        "contacts": [
+            {
+                "id": contact.id,
+                "task_id": contact.task_id,
+                "name": contact.name,
+                "phone_number": contact.phone_number,
+                "created_at": contact.created_at.isoformat() if contact.created_at else None
+            }
+            for contact in task.contacts
         ]
     }
 
@@ -310,6 +369,135 @@ def update_task(
                 "content": comment.content
             }
             for comment in [updated_task.comment] if updated_task.comment
+        ],
+        "photos": [
+            {
+                "id": photo.id,
+                "task_id": photo.task_id,
+                "image_url": photo.image_url,
+                "created_at": photo.created_at.isoformat() if photo.created_at else None
+            }
+            for photo in updated_task.photos
+        ],
+        "contacts": [
+            {
+                "id": contact.id,
+                "task_id": contact.task_id,
+                "name": contact.name,
+                "phone_number": contact.phone_number,
+                "created_at": contact.created_at.isoformat() if contact.created_at else None
+            }
+            for contact in updated_task.contacts
+        ]
+    }
+
+
+@router.post("/{task_id}/complete", response_model=TaskResponse)
+async def complete_task(
+    task_id: UUID,
+    comment: Optional[str] = Form(None),
+    contacts: Optional[str] = Form(None),
+    photos: List[UploadFile] = File(None),
+    db: Session = Depends(get_db),
+    current_staff: Staff = Depends(get_current_active_staff)
+):
+    """Complete a task with optional comment, photos, and contacts."""
+    import json
+    
+    # Parse contacts from JSON
+    contact_list = []
+    if contacts:
+        try:
+            contact_data = json.loads(contacts)
+            for contact in contact_data:
+                contact_list.append(ContactCreate(
+                    name=contact["name"],
+                    phone_number=contact["phone_number"]
+                ))
+        except:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid contacts format"
+            )
+    
+    # Check if the task exists and user has permission
+    task = TaskService.get_task(db, task_id)
+    if not task:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Task not found"
+        )
+    
+    # Check if staff is assigned to this task
+    assigned_task_ids = {t.id for t in current_staff.tasks}
+    if task.id not in assigned_task_ids and current_staff.role not in ["admin", "project_manager"]:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You are not authorized to complete this task"
+        )
+    
+    # Create complete update data
+    complete_data = TaskCompleteUpdate(
+        status=TaskStatus.COMPLETED,
+        comment=TaskCommentCreate(content=comment) if comment else None,
+        contacts=contact_list
+    )
+    
+    # Complete the task
+    completed_task = TaskService.complete_task(db, task_id, current_staff.id, complete_data, photos)
+    
+    # Reload the task to get all relations
+    updated_task = TaskService.get_task(db, task_id)
+    
+    # Return properly formatted response
+    return {
+        "id": updated_task.id,
+        "project_id": updated_task.project_id,
+        "title": updated_task.title,
+        "description": updated_task.description,
+        "status": updated_task.status,
+        "priority": updated_task.priority,
+        "due_date": updated_task.due_date.isoformat() if updated_task.due_date else None,
+        "created_at": updated_task.created_at.isoformat() if updated_task.created_at else None,
+        "updated_at": updated_task.updated_at.isoformat() if updated_task.updated_at else None,
+        "assignees": [
+            {
+                "user_id": staff.id,
+                "user_name": staff.profile.full_name if staff.profile else "Unknown",
+                "user_email": staff.profile.email if staff.profile else None,
+                "assigned_at": updated_task.created_at.isoformat() if updated_task.created_at else None
+            }
+            for staff in updated_task.staffs if staff.profile
+        ],
+        "comments": [
+            {
+                "id": comment.id,
+                "task_id": comment.task_id,
+                "user_id": comment.staff.id if comment.staff and comment.staff.profile else None,
+                "created_at": comment.created_at.isoformat() if comment.created_at else None,
+                "user_name": comment.staff.profile.full_name if comment.staff and comment.staff.profile else "Unknown",
+                "content": comment.content
+            }
+            for comment in [updated_task.comment] if updated_task.comment
+        ],
+        "photos": [
+            {
+                "id": photo.id,
+                "task_id": photo.task_id,
+                "image_url": photo.image_url,
+                "created_at": photo.created_at.isoformat() if photo.created_at else None
+            }
+            for photo in updated_task.photos
+        ],
+        "contacts": [
+            {
+                "id": contact.id,
+                "task_id": contact.task_id,
+                "name": contact.name,
+                "phone_number": contact.phone_number,
+                "created_at": contact.created_at.isoformat() if contact.created_at else None
+            }
+            for contact in updated_task.contacts
         ]
     }
 
@@ -379,6 +567,156 @@ def add_task_comment(
             detail="Task not found"
         )
     return comment
+
+
+@router.post("/{task_id}/photos", status_code=status.HTTP_201_CREATED)
+async def add_task_photo(
+    task_id: UUID,
+    photo: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    current_staff: Staff = Depends(get_current_active_staff)
+):
+    """Add a photo to a task."""
+    # Check if the user is allowed to add photos to this task
+    task = TaskService.get_task(db, task_id)
+    if not task:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Task not found"
+        )
+    
+    # Check permission
+    has_permission = False
+    
+    if current_staff.role in ["admin", "project_manager"]:
+        managed_project_ids = {project.id for project in current_staff.managed_projects}
+        if task.project_id in managed_project_ids:
+            has_permission = True
+    
+    if current_staff.role == "field_staff":
+        assigned_task_ids = {t.id for t in current_staff.tasks}
+        if task.id in assigned_task_ids:
+            has_permission = True
+    
+    if not has_permission:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You are not authorized to add photos to this task"
+        )
+    
+    # Validate file type
+    allowed_extensions = ['.jpg', '.jpeg', '.png']
+    file_ext = os.path.splitext(photo.filename)[1].lower()
+    
+    if file_ext not in allowed_extensions:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="File type not allowed. Only JPG, JPEG and PNG are supported."
+        )
+    
+    # Save the photo
+    db_photo = TaskService.save_photo(db, task_id, photo)
+    
+    return {
+        "id": db_photo.id,
+        "task_id": db_photo.task_id,
+        "image_url": db_photo.image_url,
+        "created_at": db_photo.created_at.isoformat() if db_photo.created_at else None
+    }
+
+
+@router.get("/{task_id}/photos/{filename}")
+async def get_task_photo(
+    task_id: UUID,
+    filename: str,
+    db: Session = Depends(get_db),
+    current_staff: Staff = Depends(get_current_active_staff)
+):
+    """Get a task photo by filename."""
+    from fastapi.responses import FileResponse
+    
+    # Check if task exists and user has permission
+    task = TaskService.get_task(db, task_id)
+    if not task:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Task not found"
+        )
+    
+    # Check permission
+    has_permission = False
+    if current_staff.role in ["admin", "project_manager"]:
+        managed_project_ids = {project.id for project in current_staff.managed_projects}
+        if task.project_id in managed_project_ids:
+            has_permission = True
+    
+    if current_staff.role == "field_staff":
+        assigned_task_ids = {t.id for t in current_staff.tasks}
+        if task.id in assigned_task_ids:
+            has_permission = True
+    
+    if not has_permission:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You are not authorized to view this task's photos"
+        )
+    
+    # Get the photo
+    file_path = f"uploads/tasks/{task_id}/{filename}"
+    if not os.path.exists(file_path):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Photo not found"
+        )
+    
+    return FileResponse(file_path)
+
+
+@router.post("/{task_id}/contacts", status_code=status.HTTP_201_CREATED)
+async def add_task_contact(
+    task_id: UUID,
+    contact_data: ContactCreate,
+    db: Session = Depends(get_db),
+    current_staff: Staff = Depends(get_current_active_staff)
+):
+    """Add a contact to a task."""
+    # Check if the user is allowed to add contacts to this task
+    task = TaskService.get_task(db, task_id)
+    if not task:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Task not found"
+        )
+    
+    # Check permission
+    has_permission = False
+    
+    if current_staff.role in ["admin", "project_manager"]:
+        managed_project_ids = {project.id for project in current_staff.managed_projects}
+        if task.project_id in managed_project_ids:
+            has_permission = True
+    
+    if current_staff.role == "field_staff":
+        assigned_task_ids = {t.id for t in current_staff.tasks}
+        if task.id in assigned_task_ids:
+            has_permission = True
+    
+    if not has_permission:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You are not authorized to add contacts to this task"
+        )
+    
+    # Add the contact
+    db_contact = TaskService.add_contact(db, task_id, contact_data)
+    
+    return {
+        "id": db_contact.id,
+        "task_id": db_contact.task_id,
+        "name": db_contact.name,
+        "phone_number": db_contact.phone_number,
+        "created_at": db_contact.created_at.isoformat() if db_contact.created_at else None
+    }
 
 
 @router.get("/{task_id}/comments", response_model=List[TaskCommentResponse])

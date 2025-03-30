@@ -84,7 +84,7 @@ def list_geofences(
     active_only: bool = True,
     pagination: tuple[int, int] = Depends(get_pagination_params),
     db: Session = Depends(get_db),
-    is_project_manager: bool = Depends(require_project_manager),
+    # is_project_manager: bool = Depends(require_project_manager),
     current_staff: Staff = Depends(get_current_active_staff)
 ):
     """List all geofences with optional filtering.scope to project_id if project_manager"""
