@@ -13,7 +13,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 # Copy the FastAPI app code
 COPY . .
 
-EXPOSE 3001
+EXPOSE 8000
 
 # Copy wait-for-it.sh and make it executable
 COPY wait-for-it.sh /app/wait-for-it.sh
