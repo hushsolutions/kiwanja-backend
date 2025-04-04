@@ -42,6 +42,7 @@ services:
       env_file:
         - ./.env
       labels:
+        - "traefik.enable=true"
         - "traefik.http.routers.kiwanja_backend.rule=Host(`backend.kiwanja.co.ke`)"
         - "traefik.http.routers.kiwanja_backend.entrypoints=websecure"
         - "traefik.http.routers.kiwanja_backend.tls=true" # Enable TLS on this router
