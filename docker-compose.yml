@@ -1,0 +1,83 @@
+ #version: '3.8'
+ 
+services:
+    traefik:
+      image: traefik:v2.10
+      container_name: traefik
+      command:
+        - "--api.insecure=true" # Enable Traefik dashboard (optional)
+        - "--providers.docker=true" # Enable Docker provider
+        - "--entrypoints.web.address=:80" # HTTP entrypoint
+        - "--entrypoints.websecure.address=:443" # HTTPS entrypoint
+        - "--certificatesresolvers.myresolver.acme.tlschallenge=true"
+        - "--certificatesresolvers.myresolver.acme.email=talimwakesi@gmail.com"
+        - "--certificatesresolvers.myresolver.acme.storage=/letsencrypt/acme.json"
+      ports:
+        - "80:80"
+        - "443:443"
+      volumes:
+        - "./letsencrypt:/letsencrypt" # Persistent storage for certs
+        - "/var/run/docker.sock:/var/run/docker.sock:ro"
+      networks:
+        - web
+
+    postgres:
+      image: postgres:16
+      container_name: postgres
+      environment:
+        POSTGRES_USER: anointed
+        POSTGRES_PASSWORD: '#Tru5tG0d!!'
+        POSTGRES_DB: kiwanja_db
+      volumes:
+        - postgres_data:/var/lib/postgresql/data
+      ports:
+        - "5432:5432" # Expose PostgreSQL on port 5432
+      networks:
+        - web
+      restart: always
+
+    kiwanja_backend:
+      build: ./
+      container_name: kiwanja_backend
+      env_file:
+        - ./.env
+      labels:
+        - "traefik.http.routers.kiwanja_backend.rule=Host(`backend.kiwanja.co.ke`)"
+        - "traefik.http.routers.kiwanja_backend.entrypoints=websecure"
+        - "traefik.http.routers.kiwanja_backend.tls=true" # Enable TLS on this router
+        - "traefik.http.routers.kiwanja_backend.tls.certresolver=myresolver" # Use the Let's Encrypt resolver for HTTPS
+      environment:
+        - DB_HOST=postgres
+        - DB_PORT=5432
+        - DB_USER=anointed
+        - DB_PASSWORD= '#Tru5tG0d!!'
+        - DB_NAME=kiwanja_db
+      ports:
+        - "8000:8000" # Map container port 3001 to host port 3000
+      networks:
+        - web
+      depends_on:
+        - traefik
+        - postgres
+
+
+
+    redis:
+      image: redis:7
+      container_name: redis_cache
+      ports:
+        - "6379:6379"  # Optional for host access
+      networks:
+        - web
+
+
+
+    
+
+networks:
+  web:
+    driver: bridge
+
+volumes:
+  postgres_data:
+    driver: local
