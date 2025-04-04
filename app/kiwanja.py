@@ -11,15 +11,10 @@ from app.api.v1.websockets import task, location as location_ws
 
 # Create FastAPI app
 app = FastAPI(
-    title="Kiwanja API",
-    docs_url="/docs",
-    openapi_url="/api/v1/openapi.json",
-    version="1.0.0",  # Specify the version here
-    description="Kiwanja API for project management and task tracking",
-    # title=settings.PROJECT_NAME,
-    # version=settings.VERSION,
-    # openapi_url=f"{settings.API_V1_STR}/openapi.json",
-    # docs_url="/docs"
+    title=settings.PROJECT_NAME,
+    version=settings.VERSION,
+    openapi_url=f"{settings.API_V1_STR}/openapi.json",
+    docs_url="/docs"
 )
 
 # Set up CORS middleware
