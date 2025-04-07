@@ -2,7 +2,10 @@
 from logging.config import fileConfig
 from sqlalchemy import engine_from_config
 from sqlalchemy import pool
-from alembic import context
+# from alembic import context
+from alembic import context, config as alembic_config
+from configparser import ConfigParser, BasicInterpolation
+
 import os
 from dotenv import load_dotenv
 
@@ -21,6 +24,8 @@ from app.models.associate_tables import staff_tasks, staff_projects
 load_dotenv()
 
 config = context.config
+config.file_config._interpolation = BasicInterpolation()
+
 
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
