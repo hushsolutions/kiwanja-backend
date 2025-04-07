@@ -49,12 +49,12 @@ services:
         - "traefik.http.routers.kiwanja_backend.tls.certresolver=myresolver" # Use the Let's Encrypt resolver for HTTPS
         - "traefik.http.services.kiwanja_backend.loadbalancer.server.port=8000"
 
-      environment:
-        - DB_HOST=postgres
-        - DB_PORT=5432
-        - DB_USER=anointed
-        - DB_PASSWORD='#Tru5tG0d!!'
-        - DB_NAME=kiwanja_db
+      # environment:
+      #   - DB_HOST=postgres
+      #   - DB_PORT=5432
+      #   - DB_USER=anointed
+      #   - DB_PASSWORD='#Tru5tG0d!!'
+      #   - DB_NAME=kiwanja_db
       ports:
         - "8000:8000" # Map container port 8000 to host port 8000
       networks:
