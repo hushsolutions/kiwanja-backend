@@ -22,8 +22,8 @@ services:
         - web
 
     postgres:
-      image: postgres:16
-      dockerfile: ./kiwanja_backend/alembic/postgres
+      build:
+        context: ./kiwanja-backend/postgres  # Path to postgres Dockerfile
       container_name: postgres
       environment:
         POSTGRES_USER: anointed
@@ -31,7 +31,7 @@ services:
         POSTGRES_DB: kiwanja_db
       volumes:
         - postgres_data:/var/lib/postgresql/data
-        - ./init.sql:/docker-entrypoint-initdb.d/init.sql
+        - ./kiwanja_backend/init.sql:/docker-entrypoint-initdb.d/init.sql
       ports:
         - "5432:5432" # Expose PostgreSQL on port 5432
       networks:
