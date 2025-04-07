@@ -1,5 +1,3 @@
- #version: '3.8'
- 
 services:
     traefik:
       image: traefik:v2.10
@@ -22,8 +20,9 @@ services:
         - web
 
     postgres:
+      # image: postgres:16
       build:
-        context: ./kiwanja-backend/postgres  # Path to postgres Dockerfile
+        context: ./kiwanja-backend/postgres  # Path to your custom Dockerfile for Postgres
       container_name: postgres
       environment:
         POSTGRES_USER: anointed
@@ -31,7 +30,6 @@ services:
         POSTGRES_DB: kiwanja_db
       volumes:
         - postgres_data:/var/lib/postgresql/data
-        - ./kiwanja_backend/init.sql:/docker-entrypoint-initdb.d/init.sql
       ports:
         - "5432:5432" # Expose PostgreSQL on port 5432
       networks:
@@ -39,10 +37,10 @@ services:
       restart: always
 
     kiwanja_backend:
-      build: ./
+      build: ./kiwanja-backend
       container_name: kiwanja_backend
       env_file:
-        - ./.env
+        - ./kiwanja-backend/.env
       labels:
         - "traefik.enable=true"
         - "traefik.http.routers.kiwanja_backend.rule=Host(`backend.kiwanja.co.ke`)"
@@ -50,20 +48,18 @@ services:
         - "traefik.http.routers.kiwanja_backend.tls=true" # Enable TLS on this router
         - "traefik.http.routers.kiwanja_backend.tls.certresolver=myresolver" # Use the Let's Encrypt resolver for HTTPS
         - "traefik.http.services.kiwanja_backend.loadbalancer.server.port=8000"
-
-      # environment:
-      #   - DB_HOST=postgres
-      #   - DB_PORT=5432
-      #   - DB_USER=anointed
-      #   - DB_PASSWORD='#Tru5tG0d!!'
-      #   - DB_NAME=kiwanja_db
+      environment:
+        - DB_HOST=postgres
+        - DB_PORT=5432
+        - DB_USER=anointed
+        - DB_PASSWORD='#Tru5tG0d!!'
+        - DB_NAME=kiwanja_db
       ports:
         - "8000:8000" # Map container port 8000 to host port 8000
       networks:
         - web
       depends_on:
-        - traefik
-        - postgres
+
 
 
 
