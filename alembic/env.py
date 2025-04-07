@@ -28,8 +28,17 @@ if config.config_file_name is not None:
 target_metadata = Base.metadata
 
 # Override the SQLAlchemy URL with the one from environment
-section = config.config_ini_section
-config.set_section_option(section, "sqlalchemy.url", os.getenv("DATABASE_URL"))
+# section = config.config_ini_section
+# config.set_section_option(section, "sqlalchemy.url", os.getenv("DATABASE_URL"))
+
+# Set sqlalchemy.url from .env
+database_url = os.getenv("DATABASE_URL")
+if not database_url:
+    raise ValueError("DATABASE_URL environment variable not found or not loaded")
+
+config.set_main_option("sqlalchemy.url", database_url)
+print("Loaded DATABASE_URL:", os.getenv("DATABASE_URL"))
+
 
 
 def include_object(object, name, type_, reflected, compare_to):
