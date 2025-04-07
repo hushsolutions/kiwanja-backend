@@ -29,7 +29,7 @@ app.add_middleware(
     
 )
 
-app.add_middleware(HTTPSRedirectMiddleware)  # Automatically redirects HTTP to HTTPS
+# app.add_middleware(HTTPSRedirectMiddleware)  # Automatically redirects HTTP to HTTPS
 
 
 # Include API routers
