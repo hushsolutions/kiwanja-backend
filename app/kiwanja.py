@@ -8,6 +8,8 @@ from app.api.v1 import (
     notification, import_export
 )
 from app.api.v1.websockets import task, location as location_ws
+from fastapi.middleware.httpsredirect import HTTPSRedirectMiddleware
+
 
 # Create FastAPI app
 app = FastAPI(
@@ -24,7 +26,11 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    
 )
+
+app.add_middleware(HTTPSRedirectMiddleware)  # Automatically redirects HTTP to HTTPS
+
 
 # Include API routers
 app.include_router(
