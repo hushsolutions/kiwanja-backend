@@ -23,7 +23,9 @@ RUN chmod +x /app/wait-for-it.sh
 # CMD ["./wait-for-it.sh", "postgres:5432", "-t", "60", "--", "uvicorn", "app.kiwanja:app", "--host", "0.0.0.0", "--port", "8000"]
 
 # Run Alembic migrations and the application
-CMD ["./wait-for-it.sh", "postgres:5432", "-t", "60", "--", "/bin/sh", "-c", "alembic upgrade head && uvicorn app.kiwanja:app --host 0.0.0.0 --port 8000"]
+# CMD ["./wait-for-it.sh", "postgres:5432", "-t", "60", "--", "/bin/sh", "-c", "alembic upgrade head && uvicorn app.kiwanja:app --host 0.0.0.0 --port 8000"]
+
+CMD ["./wait-for-it.sh", "postgres:5432", "-t", "60", "--", "/bin/sh", "-c", "uvicorn app.kiwanja:app --host 0.0.0.0 --port 8000"]
 
 
 
