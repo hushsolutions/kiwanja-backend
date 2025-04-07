@@ -32,22 +32,7 @@ def upgrade() -> None:
     sa.Column('updated_at', sa.DateTime(), nullable=True),
     sa.PrimaryKeyConstraint('id')
     )
-    op.create_table('staffs',
-    sa.Column('profile_id', sa.UUID(), nullable=False),
-    sa.Column('project_id', sa.UUID(), nullable=True),
-    sa.Column('role', sa.Enum('admin', 'project_manager', 'field_staff', name='staff_role'), nullable=False),
-    sa.Column('department', sa.String(), nullable=True),
-    sa.Column('current_location', geoalchemy2.types.Geography(geometry_type='POINT', srid=4326, from_text='ST_GeogFromText', name='geography'), nullable=True),
-    sa.Column('status', sa.Enum('active', 'inactive', 'on_leave', name='staff_status'), nullable=True),
-    sa.Column('id', sa.UUID(), nullable=False),
-    sa.Column('created_at', sa.DateTime(), nullable=True),
-    sa.Column('updated_at', sa.DateTime(), nullable=True),
-    sa.ForeignKeyConstraint(['profile_id'], ['profiles.id'], ),
-    sa.ForeignKeyConstraint(['project_id'], ['projects.id'], ),
-    sa.PrimaryKeyConstraint('id'),
-    sa.UniqueConstraint('profile_id')
-    )
-    op.create_index(op.f('ix_profiles_email'), 'profiles', ['email'], unique=True)
+    
     op.create_table('projects',
     sa.Column('name', sa.String(), nullable=False),
     sa.Column('description', sa.String(), nullable=True),
@@ -65,6 +50,24 @@ def upgrade() -> None:
     sa.PrimaryKeyConstraint('id')
     )
     op.create_index('idx_staffs_current_location', 'staffs', ['current_location'], unique=False, postgresql_using='gist')
+    
+    op.create_table('staffs',
+    sa.Column('profile_id', sa.UUID(), nullable=False),
+    sa.Column('project_id', sa.UUID(), nullable=True),
+    sa.Column('role', sa.Enum('admin', 'project_manager', 'field_staff', name='staff_role'), nullable=False),
+    sa.Column('department', sa.String(), nullable=True),
+    sa.Column('current_location', geoalchemy2.types.Geography(geometry_type='POINT', srid=4326, from_text='ST_GeogFromText', name='geography'), nullable=True),
+    sa.Column('status', sa.Enum('active', 'inactive', 'on_leave', name='staff_status'), nullable=True),
+    sa.Column('id', sa.UUID(), nullable=False),
+    sa.Column('created_at', sa.DateTime(), nullable=True),
+    sa.Column('updated_at', sa.DateTime(), nullable=True),
+    sa.ForeignKeyConstraint(['profile_id'], ['profiles.id'], ),
+    sa.ForeignKeyConstraint(['project_id'], ['projects.id'], ),
+    sa.PrimaryKeyConstraint('id'),
+    sa.UniqueConstraint('profile_id')
+    )
+    op.create_index(op.f('ix_profiles_email'), 'profiles', ['email'], unique=True)
+    
     op.create_table('analytics_snapshots',
     sa.Column('project_id', sa.UUID(), nullable=True),
     sa.Column('time_frame', sa.Enum('DAY', 'WEEK', 'MONTH', 'QUARTER', 'YEAR', name='timeframe'), nullable=False),
