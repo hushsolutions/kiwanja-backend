@@ -14,7 +14,7 @@ from app.models.project import Project
 from app.models.attendance import Attendance
 from app.models.task import Task, Comment, Contact
 from app.models.location import LocationPoint, Geofence
-from app.models.analytics import AnalyticsSnapshot, Report, PerformanceMetric
+# from app.models.analytics import AnalyticsSnapshot, Report, PerformanceMetric
 from app.models.notification import Notification
 from app.models.associate_tables import staff_tasks, staff_projects
 
