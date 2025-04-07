@@ -41,9 +41,16 @@ database_url = os.getenv("DATABASE_URL")
 if not database_url:
     raise ValueError("DATABASE_URL environment variable not found or not loaded")
 
-config.set_main_option("sqlalchemy.url", database_url)
+
+# Escape special characters like '%' properly
+database_url = database_url.replace('%', '%%')
+
+# Disable interpolation to fix % errors
+config = context.config
+config.file_config._interpolation = BasicInterpolation()
 print("Loaded DATABASE_URL:", os.getenv("DATABASE_URL"))
 
+config.set_main_option("sqlalchemy.url", database_url)
 
 
 def include_object(object, name, type_, reflected, compare_to):
