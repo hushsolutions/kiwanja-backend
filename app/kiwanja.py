@@ -22,6 +22,12 @@ app = FastAPI(
     docs_url="/docs"
 )
 
+app.add_middleware(ProxyHeadersMiddleware)
+
+
+# Print the allowed origins
+print("Allowed CORS Origins:", settings.BACKEND_CORS_ORIGINS)
+
 # Set up CORS middleware
 app.add_middleware(
     CORSMiddleware,
@@ -31,11 +37,6 @@ app.add_middleware(
     allow_headers=["*"],
     
 )
-
-app.add_middleware(ProxyHeadersMiddleware)
-
-
-# app.add_middleware(HTTPSRedirectMiddleware)  # Automatically redirects HTTP to HTTPS
 
 
 # Include API routers
