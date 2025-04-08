@@ -68,7 +68,7 @@ async def log_request(request: Request, call_next):
 #         )
 #     return await call_next(request)
 
-@app.get("/")
+@app.get("/headers")
 async def read_root(request: Request):
     forwarded_proto = request.headers.get("X-Forwarded-Proto")
     return {"X-Forwarded-Proto": forwarded_proto}
