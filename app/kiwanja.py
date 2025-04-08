@@ -23,7 +23,7 @@ app = FastAPI(
     docs_url="/docs"
 )
 
-# """ class ForceHTTPSMiddleware(BaseHTTPMiddleware):
+# class ForceHTTPSMiddleware(BaseHTTPMiddleware):
 #     async def dispatch(self, request, call_next):
 #         x_proto = request.headers.get("x-forwarded-proto")
 #         if x_proto == "https":
@@ -33,16 +33,16 @@ app = FastAPI(
 #         https_url = request.url.replace(scheme="https")
 #         return RedirectResponse(url=str(https_url), status_code=307)
 
-# app.add_middleware(ForceHTTPSMiddleware) """
+# app.add_middleware(ForceHTTPSMiddleware)
 
-# class HTTPSRedirectMiddleware(BaseHTTPMiddleware):
-#     async def dispatch(self, request: Request, call_next):
-#         if request.headers.get("X-Forwarded-Proto") == "http":
-#             return RedirectResponse(url=f"https://{request.headers['host']}{request.url.path}")
-#         response = await call_next(request)
-#         return response
+class HTTPSRedirectMiddleware(BaseHTTPMiddleware):
+    async def dispatch(self, request: Request, call_next):
+        if request.headers.get("X-Forwarded-Proto") == "http":
+            return RedirectResponse(url=f"https://{request.headers['host']}{request.url.path}")
+        response = await call_next(request)
+        return response
 
-# app.add_middleware(HTTPSRedirectMiddleware)
+app.add_middleware(HTTPSRedirectMiddleware)
 
 
 # app.add_middleware(ProxyHeadersMiddleware)
@@ -52,33 +52,6 @@ app = FastAPI(
 # Print the allowed origins
 print("Allowed CORS Origins:", settings.BACKEND_CORS_ORIGINS)
 
-@app.middleware("http")
-async def log_request(request: Request, call_next):
-    print(f"Incoming request: {request.url}")
-    response = await call_next(request)
-    return response
-
-# @app.middleware("http")
-# async def reject_http(request: Request, call_next):
-#     if request.url.scheme != "https":
-#         return JSONResponse(
-#             status_code=307,
-#             headers={"Location": str(request.url).replace("http://", "https://")},
-#             content={"detail": "Redirecting to HTTPS"},
-#         )
-#     return await call_next(request)
-
-@app.get("/headers")
-async def read_root(request: Request):
-    forwarded_proto = request.headers.get("X-Forwarded-Proto")
-    return {"X-Forwarded-Proto": forwarded_proto}
-
-
-
-@app.middleware("http")
-async def debug_headers(request: Request, call_next):
-    print("Headers received:", dict(request.headers))
-    return await call_next(request)
 
 # Set up CORS middleware
 app.add_middleware(
