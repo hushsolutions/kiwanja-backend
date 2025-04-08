@@ -23,31 +23,9 @@ app = FastAPI(
     docs_url="/docs"
 )
 
-# class ForceHTTPSMiddleware(BaseHTTPMiddleware):
-#     async def dispatch(self, request, call_next):
-#         x_proto = request.headers.get("x-forwarded-proto")
-#         if x_proto == "https":
-#             # Let it go through
-#             return await call_next(request)
-#         # Force redirect to HTTPS version of URL
-#         https_url = request.url.replace(scheme="https")
-#         return RedirectResponse(url=str(https_url), status_code=307)
 
-# app.add_middleware(ForceHTTPSMiddleware)
-
-# class HTTPSRedirectMiddleware(BaseHTTPMiddleware):
-#     async def dispatch(self, request: Request, call_next):
-#         if request.headers.get("X-Forwarded-Proto") == "http":
-#             return RedirectResponse(url=f"https://{request.headers['host']}{request.url.path}")
-#         response = await call_next(request)
-#         return response
-
-# app.add_middleware(HTTPSRedirectMiddleware)
-
-
-# app.add_middleware(ProxyHeadersMiddleware)
-
-# app.add_middleware(ProxyHeadersMiddleware, forwarded_allow_ips="*", trusted_hosts="*")
+# Add ProxyHeadersMiddleware to process forwarded headers
+app.add_middleware(ProxyHeadersMiddleware)
 
 # Print the allowed origins
 print("Allowed CORS Origins:", settings.BACKEND_CORS_ORIGINS)
