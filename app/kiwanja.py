@@ -8,7 +8,10 @@ from app.api.v1 import (
     notification, import_export
 )
 from app.api.v1.websockets import task, location as location_ws
-from fastapi.middleware.httpsredirect import HTTPSRedirectMiddleware
+
+from starlette.middleware.trustedhost import TrustedHostMiddleware as ProxyHeadersMiddleware
+
+
 
 
 # Create FastAPI app
@@ -28,6 +31,9 @@ app.add_middleware(
     allow_headers=["*"],
     
 )
+
+app.add_middleware(ProxyHeadersMiddleware, trusted_hosts="*")
+
 
 # app.add_middleware(HTTPSRedirectMiddleware)  # Automatically redirects HTTP to HTTPS
 
@@ -67,6 +73,13 @@ async def global_exception_handler(request: Request, exc: Exception):
         status_code=500,
         content={"error": "Internal server error"},
     )
+
+@app.middleware("http")
+async def log_request(request: Request, call_next):
+    print(f"Incoming request: {request.url}")
+    response = await call_next(request)
+    return response
+
 
 # Startup event
 
