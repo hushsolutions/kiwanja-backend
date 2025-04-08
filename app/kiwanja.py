@@ -24,6 +24,15 @@ app = FastAPI(
 )
 
 
+class HTTPSRedirectMiddleware(BaseHTTPMiddleware):
+    async def dispatch(self, request, call_next):
+        if request.headers.get("X-Forwarded-Proto") == "http":
+            return RedirectResponse(url=f"https://{request.headers['host']}{request.url.path}")
+        response = await call_next(request)
+        return response
+
+app.add_middleware(HTTPSRedirectMiddleware)
+
 # Add ProxyHeadersMiddleware to process forwarded headers
 app.add_middleware(ProxyHeadersMiddleware)
 
@@ -81,6 +90,7 @@ async def global_exception_handler(request: Request, exc: Exception):
 @app.middleware("http")
 async def log_request(request: Request, call_next):
     print(f"Incoming request: {request.url}")
+    print(f"X-Forwarded-Proto: {request.headers.get('X-Forwarded-Proto')}")
     response = await call_next(request)
     return response
 
