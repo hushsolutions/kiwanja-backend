@@ -50,15 +50,15 @@ async def log_request(request: Request, call_next):
     response = await call_next(request)
     return response
 
-@app.middleware("http")
-async def reject_http(request: Request, call_next):
-    if request.url.scheme != "https":
-        return JSONResponse(
-            status_code=307,
-            headers={"Location": str(request.url).replace("http://", "https://")},
-            content={"detail": "Redirecting to HTTPS"},
-        )
-    return await call_next(request)
+# @app.middleware("http")
+# async def reject_http(request: Request, call_next):
+#     if request.url.scheme != "https":
+#         return JSONResponse(
+#             status_code=307,
+#             headers={"Location": str(request.url).replace("http://", "https://")},
+#             content={"detail": "Redirecting to HTTPS"},
+#         )
+#     return await call_next(request)
 
 
 @app.middleware("http")
