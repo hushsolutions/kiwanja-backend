@@ -12,6 +12,8 @@ from app.api.v1.websockets import task, location as location_ws
 from starlette.middleware.trustedhost import TrustedHostMiddleware as ProxyHeadersMiddleware
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import RedirectResponse
+# from fastapi.middleware.trustedhost import TrustedHostMiddleware
+
 
 
 
@@ -34,7 +36,11 @@ app = FastAPI(
 # app.add_middleware(HTTPSRedirectMiddleware)
 
 # Add ProxyHeadersMiddleware to process forwarded headers
-app.add_middleware(ProxyHeadersMiddleware)
+# app.add_middleware(ProxyHeadersMiddleware)
+
+app.add_middleware(
+    ProxyHeadersMiddleware, allowed_hosts=["*", "*.example.com"]
+)
 
 # Print the allowed origins
 print("Allowed CORS Origins:", settings.BACKEND_CORS_ORIGINS)
