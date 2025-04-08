@@ -44,6 +44,28 @@ app.add_middleware(ForceHTTPSMiddleware)
 # Print the allowed origins
 print("Allowed CORS Origins:", settings.BACKEND_CORS_ORIGINS)
 
+@app.middleware("http")
+async def log_request(request: Request, call_next):
+    print(f"Incoming request: {request.url}")
+    response = await call_next(request)
+    return response
+
+@app.middleware("http")
+async def reject_http(request: Request, call_next):
+    if request.url.scheme != "https":
+        return JSONResponse(
+            status_code=307,
+            headers={"Location": str(request.url).replace("http://", "https://")},
+            content={"detail": "Redirecting to HTTPS"},
+        )
+    return await call_next(request)
+
+
+@app.middleware("http")
+async def debug_headers(request: Request, call_next):
+    print("Headers received:", dict(request.headers))
+    return await call_next(request)
+
 # Set up CORS middleware
 app.add_middleware(
     CORSMiddleware,
@@ -91,27 +113,6 @@ async def global_exception_handler(request: Request, exc: Exception):
         content={"error": "Internal server error"},
     )
 
-@app.middleware("http")
-async def log_request(request: Request, call_next):
-    print(f"Incoming request: {request.url}")
-    response = await call_next(request)
-    return response
-
-@app.middleware("http")
-async def reject_http(request: Request, call_next):
-    if request.url.scheme != "https":
-        return JSONResponse(
-            status_code=307,
-            headers={"Location": str(request.url).replace("http://", "https://")},
-            content={"detail": "Redirecting to HTTPS"},
-        )
-    return await call_next(request)
-
-
-@app.middleware("http")
-async def debug_headers(request: Request, call_next):
-    print("Headers received:", dict(request.headers))
-    return await call_next(request)
 
 
 
