@@ -99,6 +99,15 @@ async def debug_headers(request: Request, call_next):
     print("Headers received:", dict(request.headers))
     return await call_next(request)
 
+@app.middleware("http")
+async def force_https(request: Request, call_next):
+    if request.headers.get("X-Forwarded-Proto") == "http":
+        # Force redirect to HTTPS version of the URL
+        https_url = request.url.replace(scheme="https")
+        return RedirectResponse(url=str(https_url), status_code=307)
+    response = await call_next(request)
+    return response
+
 
 
 # Startup event
