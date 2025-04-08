@@ -39,7 +39,7 @@ app = FastAPI(
 
 # app.add_middleware(ProxyHeadersMiddleware)
 
-app.add_middleware(ProxyHeadersMiddleware, forwarded_allow_ips="*", trusted_hosts="*")
+# app.add_middleware(ProxyHeadersMiddleware, forwarded_allow_ips="*", trusted_hosts="*")
 
 # Print the allowed origins
 print("Allowed CORS Origins:", settings.BACKEND_CORS_ORIGINS)
