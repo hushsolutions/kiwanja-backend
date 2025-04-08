@@ -35,14 +35,14 @@ app = FastAPI(
 
 # app.add_middleware(ForceHTTPSMiddleware)
 
-# class HTTPSRedirectMiddleware(BaseHTTPMiddleware):
-#     async def dispatch(self, request: Request, call_next):
-#         if request.headers.get("X-Forwarded-Proto") == "http":
-#             return RedirectResponse(url=f"https://{request.headers['host']}{request.url.path}")
-#         response = await call_next(request)
-#         return response
+class HTTPSRedirectMiddleware(BaseHTTPMiddleware):
+    async def dispatch(self, request: Request, call_next):
+        if request.headers.get("X-Forwarded-Proto") == "http":
+            return RedirectResponse(url=f"https://{request.headers['host']}{request.url.path}")
+        response = await call_next(request)
+        return response
 
-# app.add_middleware(HTTPSRedirectMiddleware)
+app.add_middleware(HTTPSRedirectMiddleware)
 
 
 # app.add_middleware(ProxyHeadersMiddleware)
@@ -100,6 +100,16 @@ async def global_exception_handler(request: Request, exc: Exception):
         content={"error": "Internal server error"},
     )
 
+@app.middleware("http")
+async def log_request(request: Request, call_next):
+    print(f"Incoming request: {request.url}")
+    response = await call_next(request)
+    return response
+
+@app.middleware("http")
+async def debug_headers(request: Request, call_next):
+    print("Headers received:", dict(request.headers))
+    return await call_next(request)
 
 
 
