@@ -23,17 +23,17 @@ app = FastAPI(
     docs_url="/docs"
 )
 
-# class ForceHTTPSMiddleware(BaseHTTPMiddleware):
-#     async def dispatch(self, request, call_next):
-#         x_proto = request.headers.get("x-forwarded-proto")
-#         if x_proto == "https":
-#             # Let it go through
-#             return await call_next(request)
-#         # Force redirect to HTTPS version of URL
-#         https_url = request.url.replace(scheme="https")
-#         return RedirectResponse(url=str(https_url), status_code=307)
+class ForceHTTPSMiddleware(BaseHTTPMiddleware):
+    async def dispatch(self, request, call_next):
+        x_proto = request.headers.get("x-forwarded-proto")
+        if x_proto == "https":
+            # Let it go through
+            return await call_next(request)
+        # Force redirect to HTTPS version of URL
+        https_url = request.url.replace(scheme="https")
+        return RedirectResponse(url=str(https_url), status_code=307)
 
-# app.add_middleware(ForceHTTPSMiddleware)
+app.add_middleware(ForceHTTPSMiddleware)
 
 
 
