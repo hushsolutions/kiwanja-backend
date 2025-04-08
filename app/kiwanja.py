@@ -113,7 +113,7 @@ async def force_https(request: Request, call_next):
     if request.headers.get("X-Forwarded-Proto") == "http":
         # Force redirect to HTTPS version of the URL
         https_url = request.url.replace(scheme="https")
-        return RedirectResponse(url=str(https_url), status_code=307)
+        return RedirectResponse(url=str(https_url), status_code=301)
     response = await call_next(request)
     return response
 
