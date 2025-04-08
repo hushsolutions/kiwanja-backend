@@ -80,6 +80,12 @@ async def log_request(request: Request, call_next):
     response = await call_next(request)
     return response
 
+@app.middleware("http")
+async def debug_headers(request: Request, call_next):
+    print("Headers received:", dict(request.headers))
+    return await call_next(request)
+
+
 
 # Startup event
 
