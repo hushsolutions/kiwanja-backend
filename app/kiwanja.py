@@ -32,7 +32,7 @@ app.add_middleware(
     
 )
 
-app.add_middleware(ProxyHeadersMiddleware, trusted_hosts="*")
+app.add_middleware(ProxyHeadersMiddleware)
 
 
 # app.add_middleware(HTTPSRedirectMiddleware)  # Automatically redirects HTTP to HTTPS
