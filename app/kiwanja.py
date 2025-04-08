@@ -46,8 +46,22 @@ app = FastAPI(
 # app.add_middleware(HTTPSRedirectMiddleware)
 
 
+
 # Print the allowed origins
 print("Allowed CORS Origins:", settings.BACKEND_CORS_ORIGINS)
+
+@app.middleware("http")
+async def enforce_https(request: Request, call_next):
+    # Skip for local development (optional)
+    if request.url.hostname == "localhost":
+        return await call_next(request)
+    
+    # Check X-Forwarded-Proto header
+    if request.headers.get("x-forwarded-proto") != "https":
+        https_url = request.url.replace(scheme="https", port=443)
+        return RedirectResponse(url=https_url, status_code=301)
+    
+    return await call_next(request)
 
 
 # Set up CORS middleware
@@ -108,14 +122,14 @@ async def debug_headers(request: Request, call_next):
     print("Headers received:", dict(request.headers))
     return await call_next(request)
 
-@app.middleware("http")
-async def force_https(request: Request, call_next):
-    if request.headers.get("X-Forwarded-Proto") == "http":
-        # Force redirect to HTTPS version of the URL
-        https_url = request.url.replace(scheme="https")
-        return RedirectResponse(url=str(https_url), status_code=301)
-    response = await call_next(request)
-    return response
+# @app.middleware("http")
+# async def force_https(request: Request, call_next):
+#     if request.headers.get("X-Forwarded-Proto") == "http":
+#         # Force redirect to HTTPS version of the URL
+#         https_url = request.url.replace(scheme="https")
+#         return RedirectResponse(url=str(https_url), status_code=301)
+#     response = await call_next(request)
+#     return response
 
 
 
@@ -142,6 +156,13 @@ async def root():
         "message": "Welcome to Kiwanja API",
         "version": settings.VERSION,
         "docs_url": "/docs"
+    }
+    
+@app.get("/check-protocol")
+async def check_protocol(request: Request):
+    return {
+        "protocol": request.url.scheme,
+        "forwarded_proto": request.headers.get("x-forwarded-proto")
     }
 
 
