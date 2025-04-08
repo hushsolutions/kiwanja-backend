@@ -43,7 +43,7 @@ app = FastAPI(
 #     ProxyHeadersMiddleware, allowed_hosts=["*"]
 # )
 
-app.add_middleware(HTTPSRedirectMiddleware)
+# app.add_middleware(HTTPSRedirectMiddleware)
 
 
 # Print the allowed origins
